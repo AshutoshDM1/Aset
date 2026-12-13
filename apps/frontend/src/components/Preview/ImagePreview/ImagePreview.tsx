@@ -17,6 +17,9 @@ export function ImagePreview({
   createdAt,
   starred,
   trashed,
+  thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   onRefetch,
   optimizationStats,
   onOptimizeSuccess,
@@ -211,6 +214,9 @@ export function ImagePreview({
           starred={starred}
           trashed={trashed}
           url={imageUrl}
+          thumbnailUrl={thumbnailUrl}
+          hasThumbnail={hasThumbnail}
+          thumbnailStatus={thumbnailStatus}
           onRefetch={onRefetch}
         />
       )}

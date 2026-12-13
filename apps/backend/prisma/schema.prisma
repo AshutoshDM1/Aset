@@ -97,6 +97,9 @@ model File {
   processingStatus String? // "processing", "completed", "failed" or null if not a video
   decodingEnabled Boolean @default(true)
   thumbnailUrl String?
+  hasThumbnail Boolean @default(false)
+  thumbnailStatus String? // "queued", "processing", "completed", "failed" or null
+  thumbnailQueuedAt DateTime?
 
   downloads FileDownload[]
   subtitles SubtitleTrack[]
@@ -192,6 +195,22 @@ model DecodingJob {
   ownerId             String
 
   @@index([ownerId])
+}
+
+model ThumbnailJob {
+  id           String   @id @default(uuid())
+  fileId       String
+  fileName     String
+  fileSizeMb   Float
+  fileType     String   // "image" | "video" | "pdf"
+  status       String   // "completed" | "failed"
+  errorMessage String?
+  durationMs   Int      @default(0)
+  startedAt    DateTime @default(now())
+  completedAt  DateTime @default(now())
+  ownerId      String
+
+  @@index([ownerId, completedAt])
 }
 
 

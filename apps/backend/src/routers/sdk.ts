@@ -11,6 +11,10 @@ import {
 } from '../utils/r2';
 
 import { isUploadSizeAllowed } from '../config/maxSizeConfig';
+import {
+  dispatchThumbnailProcess,
+  isThumbnailSupported,
+} from '../utils/thumbnail';
 
 export const sdkRouter = Router();
 
@@ -224,6 +228,9 @@ sdkRouter.post(
 
     try {
       const s3Url = storageUrlForKey(objectKey);
+      const resolvedFolderId =
+        targetFolderId === 'root' ? null : targetFolderId;
+      const shouldCreateThumbnail = isThumbnailSupported(name);
 
       const [newFile] = await db.$transaction([
         db.file.create({
@@ -232,7 +239,10 @@ sdkRouter.post(
             s3Url,
             sizeMb: Number(sizeMb),
             ownerId: userId,
-            folderId: targetFolderId === 'root' ? null : targetFolderId,
+            folderId: resolvedFolderId,
+            hasThumbnail: false,
+            thumbnailStatus: shouldCreateThumbnail ? 'queued' : null,
+            thumbnailQueuedAt: shouldCreateThumbnail ? new Date() : null,
           },
         }),
         db.userStorage.update({
@@ -240,6 +250,17 @@ sdkRouter.post(
           data: { usedStorage: { increment: Number(sizeMb) } },
         }),
       ]);
+
+      if (shouldCreateThumbnail) {
+        await dispatchThumbnailProcess({
+          id: newFile.id,
+          name: newFile.name,
+          s3Url: newFile.s3Url,
+          sizeMb: newFile.sizeMb,
+          ownerId: userId,
+          folderId: resolvedFolderId,
+        });
+      }
 
       res.status(200).json({
         id: newFile.id,

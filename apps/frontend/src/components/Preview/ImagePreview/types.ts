@@ -10,6 +10,9 @@ export interface ImagePreviewProps {
   createdAt?: Date | string;
   starred?: boolean;
   trashed?: boolean;
+  thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   onRefetch?: () => void;
   optimizationStats?: {
     oldSize: number;

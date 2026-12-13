@@ -40,6 +40,8 @@ type FileItem = {
   trashed?: boolean;
   processingStatus?: string | null;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type FolderContentsProps = {
@@ -149,7 +151,11 @@ export function FolderContents({
               starred={item.starred}
               trashed={item.trashed}
               onRefetch={onRefetch}
+              createdAt={item.createdAt}
+              sizeMb={item.sizeMb}
               thumbnailUrl={item.thumbnailUrl}
+              hasThumbnail={item.hasThumbnail}
+              thumbnailStatus={item.thumbnailStatus}
               allImages={imageFiles}
             />
           </li>
@@ -163,7 +169,11 @@ export function FolderContents({
               starred={item.starred}
               trashed={item.trashed}
               onRefetch={onRefetch}
+              createdAt={item.createdAt}
+              sizeMb={item.sizeMb}
               thumbnailUrl={item.thumbnailUrl}
+              hasThumbnail={item.hasThumbnail}
+              thumbnailStatus={item.thumbnailStatus}
               allPdfs={pdfFiles}
             />
           </li>
@@ -177,8 +187,12 @@ export function FolderContents({
               starred={item.starred}
               trashed={item.trashed}
               onRefetch={onRefetch}
+              createdAt={item.createdAt}
+              sizeMb={item.sizeMb}
               processingStatus={item.processingStatus}
               thumbnailUrl={item.thumbnailUrl}
+              hasThumbnail={item.hasThumbnail}
+              thumbnailStatus={item.thumbnailStatus}
               allVideos={videoFiles}
             />
           </li>
@@ -192,7 +206,11 @@ export function FolderContents({
               starred={item.starred}
               trashed={item.trashed}
               onRefetch={onRefetch}
+              createdAt={item.createdAt}
+              sizeMb={item.sizeMb}
               thumbnailUrl={item.thumbnailUrl}
+              hasThumbnail={item.hasThumbnail}
+              thumbnailStatus={item.thumbnailStatus}
             />
           </li>
         ))}
@@ -205,7 +223,11 @@ export function FolderContents({
               starred={item.starred}
               trashed={item.trashed}
               onRefetch={onRefetch}
+              createdAt={item.createdAt}
+              sizeMb={item.sizeMb}
               thumbnailUrl={item.thumbnailUrl}
+              hasThumbnail={item.hasThumbnail}
+              thumbnailStatus={item.thumbnailStatus}
             />
           </li>
         ))}

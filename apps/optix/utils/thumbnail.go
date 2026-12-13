@@ -3,16 +3,12 @@ package utils
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"image"
-	"golang.org/x/image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"log"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,36 +17,64 @@ import (
 
 	"github.com/deepteams/webp"
 	"github.com/google/uuid"
+	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
 // ProcessThumbnailJob processes PDF, Video, or Image files downloaded from R2,
-// generates a WebP thumbnail, uploads it to R2, and registers the URL with the backend database.
+// generates a WebP thumbnail, uploads it to R2, and always notifies the backend
+// with either completion details or a failure reason.
 func ProcessThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) {
-	if r2 == nil {
-		log.Printf("[ThumbnailWorker] Skipping processing for file %s: R2 client is nil", job.FileID)
+	startTime := time.Now()
+	notifyThumbnailStatus(job.FileID, "processing")
+
+	publicURL, fileType, err := executeThumbnailJob(ctx, r2, job)
+	durationMs := time.Since(startTime).Milliseconds()
+
+	if err != nil {
+		log.Printf("[ThumbnailWorker] Job failed for file %s (%s): %v", job.FileID, fileType, err)
+		registerThumbnailCallback(job.FileID, "failed", "", err.Error(), fileType, durationMs)
 		return
+	}
+
+	log.Printf("[ThumbnailWorker] Successfully created thumbnail for file %s. Registering: %s", job.FileID, publicURL)
+	registerThumbnailCallback(job.FileID, "completed", publicURL, "", fileType, durationMs)
+}
+
+func detectThumbnailFileType(fileName string) string {
+	ext := strings.ToLower(filepath.Ext(fileName))
+	switch ext {
+	case ".pdf":
+		return "pdf"
+	case ".mp4", ".mkv", ".mov", ".webm":
+		return "video"
+	default:
+		return "image"
+	}
+}
+
+func executeThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) (string, string, error) {
+	fileType := detectThumbnailFileType(job.FileName)
+	if r2 == nil {
+		return "", fileType, fmt.Errorf("R2 client is not initialized")
 	}
 
 	// 1. Clean object key and download file
 	objectKey := extractObjectKey(job.S3URL, r2.PublicBase)
 	tempDir, err := os.MkdirTemp("", "optix-thumbnail-")
 	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to create temp directory: %v", err)
-		return
+		return "", fileType, fmt.Errorf("create temp directory: %w", err)
 	}
 	defer os.RemoveAll(tempDir)
 
 	localInputPath := filepath.Join(tempDir, job.FileName)
 	log.Printf("[ThumbnailWorker] Downloading R2 key %s to %s", objectKey, localInputPath)
 
-	err = r2.DownloadFile(ctx, objectKey, localInputPath)
-	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to download file from R2: %v", err)
-		return
+	if err := r2.DownloadFile(ctx, objectKey, localInputPath); err != nil {
+		return "", fileType, fmt.Errorf("download file from R2: %w", err)
 	}
 
-	// 2. Determine file type by extension
+	// 2. Determine file type by extension and extract frame/thumbnail
 	ext := strings.ToLower(filepath.Ext(job.FileName))
 	var tempImagePath string
 	var isWebP bool
@@ -61,29 +85,22 @@ func ProcessThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) {
 	case ext == ".mp4" || ext == ".mkv" || ext == ".mov" || ext == ".webm":
 		tempImagePath, err = extractVideoThumbnail(ctx, localInputPath, tempDir)
 	case ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp" || ext == ".gif":
-		tempImagePath, err = extractImageThumbnail(localInputPath, tempDir)
-		isWebP = true // image processor outputs WebP directly
+		tempImagePath, isWebP, err = extractImageThumbnail(ctx, localInputPath, tempDir)
 	default:
-		log.Printf("[ThumbnailWorker] Unsupported file extension %s for file %s", ext, job.FileID)
-		return
+		return "", fileType, fmt.Errorf("unsupported file extension: %s", ext)
 	}
 
 	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to extract thumbnail for file %s: %v", job.FileID, err)
-		return
+		return "", fileType, fmt.Errorf("extract thumbnail: %w", err)
 	}
 
 	// 3. Compress output to WebP if not already WebP
-	var webpTempPath string
+	webpTempPath := tempImagePath
 	if !isWebP {
 		webpTempPath = filepath.Join(tempDir, "thumbnail.webp")
-		err = convertToWebp(tempImagePath, webpTempPath)
-		if err != nil {
-			log.Printf("[ThumbnailWorker] Failed to compress image to WebP: %v", err)
-			return
+		if err := convertToWebp(tempImagePath, webpTempPath); err != nil {
+			return "", fileType, fmt.Errorf("convert thumbnail to WebP: %w", err)
 		}
-	} else {
-		webpTempPath = tempImagePath
 	}
 
 	// 4. Upload to Cloudflare R2
@@ -97,13 +114,10 @@ func ProcessThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) {
 	log.Printf("[ThumbnailWorker] Uploading WebP thumbnail to R2: %s", thumbObjectKey)
 	publicURL, err := r2.UploadFile(ctx, thumbObjectKey, webpTempPath, "image/webp")
 	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to upload WebP thumbnail to R2: %v", err)
-		return
+		return "", fileType, fmt.Errorf("upload WebP thumbnail to R2: %w", err)
 	}
 
-	// 5. Register thumbnail URL with NestJS database backend
-	log.Printf("[ThumbnailWorker] Successfully created thumbnail for file %s. Registering: %s", job.FileID, publicURL)
-	registerThumbnailCallback(job.FileID, publicURL)
+	return publicURL, fileType, nil
 }
 
 // extractPdfThumbnail renders the first page of a PDF to a PNG file using pdftoppm.
@@ -141,55 +155,81 @@ func extractPdfThumbnail(ctx context.Context, inputPath, tempDir string) (string
 	return outputPath, nil
 }
 
-// extractVideoThumbnail extracts a frame at 00:00:01 and resizes it using ffmpeg.
+// extractVideoThumbnail extracts a representative frame using ffmpeg.
+// It tries 00:00:02 first and falls back to 00:00:00 so clips shorter than 2s still succeed.
 func extractVideoThumbnail(ctx context.Context, inputPath, tempDir string) (string, error) {
 	ffmpegPath := findExecutable("ffmpeg")
 	outputPath := filepath.Join(tempDir, "video_frame.png")
 
-	// ffmpeg -ss 00:00:01 -i input -vframes 1 -vf scale=150:-1 -y output
-	cmdArgs := []string{
-		"-ss", "00:00:10",
-		"-i", inputPath,
-		"-vframes", "1",
-		"-vf", "scale=150:-1",
-		"-y",
-		outputPath,
+	seekOffsets := []string{"00:00:02", "00:00:00"}
+	var lastErr error
+
+	for _, offset := range seekOffsets {
+		_ = os.Remove(outputPath)
+		cmdArgs := []string{
+			"-ss", offset,
+			"-i", inputPath,
+			"-vframes", "1",
+			"-vf", "scale=150:-1",
+			"-y",
+			outputPath,
+		}
+
+		log.Printf("[ThumbnailWorker] Running ffmpeg frame extract (%s): %s %v", offset, ffmpegPath, cmdArgs)
+		cmd := exec.CommandContext(ctx, ffmpegPath, cmdArgs...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+
+		if err := cmd.Run(); err != nil {
+			lastErr = fmt.Errorf("ffmpeg failed at %s: %v, stderr: %s", offset, err, stderr.String())
+			continue
+		}
+
+		if info, statErr := os.Stat(outputPath); statErr == nil && info.Size() > 0 {
+			return outputPath, nil
+		}
+		lastErr = fmt.Errorf("ffmpeg produced empty output at %s", offset)
 	}
 
-	log.Printf("[ThumbnailWorker] Running ffmpeg frame extract: %s %v", ffmpegPath, cmdArgs)
-	cmd := exec.CommandContext(ctx, ffmpegPath, cmdArgs...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("ffmpeg thumbnail extraction failed: %v, stderr: %s", err, stderr.String())
-	}
-
-	return outputPath, nil
+	return "", lastErr
 }
 
-// extractImageThumbnail decodes the input image, resizes it to 150px width, and encodes it directly to WebP.
-func extractImageThumbnail(inputPath, tempDir string) (string, error) {
+// extractImageThumbnail decodes and resizes the input image to 150px width WebP,
+// falling back to ffmpeg for variants Go's stdlib image decoders cannot parse (e.g., animated WebP).
+func extractImageThumbnail(ctx context.Context, inputPath, tempDir string) (string, bool, error) {
 	file, err := os.Open(inputPath)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer file.Close()
 
-	// 1. Decode original image
-	img, _, err := image.Decode(file)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode image: %v", err)
+	img, _, decodeErr := image.Decode(file)
+	if decodeErr != nil {
+		log.Printf("[ThumbnailWorker] image.Decode failed (%v), falling back to ffmpeg frame extraction", decodeErr)
+		fallbackPath := filepath.Join(tempDir, "image_fallback.png")
+		ffmpegPath := findExecutable("ffmpeg")
+		cmdArgs := []string{
+			"-i", inputPath,
+			"-vframes", "1",
+			"-vf", "scale=150:-1",
+			"-y",
+			fallbackPath,
+		}
+		cmd := exec.CommandContext(ctx, ffmpegPath, cmdArgs...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			return "", false, fmt.Errorf("image decode failed (%v) and ffmpeg fallback failed (%v: %s)", decodeErr, err, stderr.String())
+		}
+		return fallbackPath, false, nil
 	}
 
-	// 2. Resize to 150px width maintaining aspect ratio
 	resized := resizeImage(img, 150)
 
-	// 3. Save as WebP
 	outputPath := filepath.Join(tempDir, "image_thumb.webp")
 	outFile, err := os.Create(outputPath)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer outFile.Close()
 
@@ -199,10 +239,10 @@ func extractImageThumbnail(inputPath, tempDir string) (string, error) {
 		Method:   4,
 	})
 	if err != nil {
-		return "", fmt.Errorf("failed to encode resized WebP: %v", err)
+		return "", false, fmt.Errorf("failed to encode resized WebP: %w", err)
 	}
 
-	return outputPath, nil
+	return outputPath, true, nil
 }
 
 // resizeImage downscales an image to maxWidth using bilinear interpolation.
@@ -216,7 +256,7 @@ func resizeImage(img image.Image, maxWidth int) image.Image {
 	}
 
 	newWidth := maxWidth
-	newHeight := (height * maxWidth) / width
+	newHeight := max(1, (height*maxWidth)/width)
 
 	dst := image.NewRGBA(image.Rect(0, 0, newWidth, newHeight))
 	draw.BiLinear.Scale(dst, dst.Bounds(), img, bounds, draw.Over, nil)
@@ -254,55 +294,43 @@ func convertToWebp(srcPath, dstPath string) error {
 	return nil
 }
 
-type RegisterThumbnailPayload struct {
-	FileID       string `json:"fileId"`
-	ThumbnailURL string `json:"thumbnailUrl"`
+type ThumbnailStatusPayload struct {
+	FileID string `json:"fileId"`
+	Status string `json:"status"`
 }
 
-// registerThumbnailCallback triggers a post callback back to NestJS to save the database reference.
-func registerThumbnailCallback(fileID string, thumbnailUrl string) {
-	backendURL := os.Getenv("BACKEND_URL")
-	if backendURL == "" {
-		backendURL = "http://localhost:5000"
+func notifyThumbnailStatus(fileID, status string) {
+	if err := postOptixWebhook("/api/optix/thumbnail-status", ThumbnailStatusPayload{
+		FileID: fileID,
+		Status: status,
+	}); err != nil {
+		log.Printf("[ThumbnailWorker] Status update (%s) failed for file %s: %v", status, fileID, err)
 	}
-	secret := os.Getenv("OPTIX_SECRET")
-	if secret == "" {
-		secret = "optix-super-secret-key"
-	}
+}
 
+type RegisterThumbnailPayload struct {
+	FileID       string `json:"fileId"`
+	Status       string `json:"status"`
+	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+	ErrorMessage string `json:"errorMessage,omitempty"`
+	FileType     string `json:"fileType,omitempty"`
+	DurationMs   int64  `json:"durationMs"`
+}
+
+// registerThumbnailCallback notifies the backend API when thumbnail generation completes or fails.
+func registerThumbnailCallback(fileID, status, thumbnailURL, errorMessage, fileType string, durationMs int64) {
 	payload := RegisterThumbnailPayload{
 		FileID:       fileID,
-		ThumbnailURL: thumbnailUrl,
+		Status:       status,
+		ThumbnailURL: thumbnailURL,
+		ErrorMessage: errorMessage,
+		FileType:     fileType,
+		DurationMs:   durationMs,
 	}
 
-	bodyBytes, err := json.Marshal(payload)
-	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to marshal callback payload: %v", err)
-		return
-	}
-
-	callbackURL := fmt.Sprintf("%s/api/optix/register-thumbnail", backendURL)
-	req, err := http.NewRequest("POST", callbackURL, bytes.NewBuffer(bodyBytes))
-	if err != nil {
-		log.Printf("[ThumbnailWorker] Failed to build callback request: %v", err)
-		return
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Optix-Secret", secret)
-
-	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		log.Printf("[ThumbnailWorker] Callback request failed: %v", err)
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
-		log.Printf("[ThumbnailWorker] Callback server returned status %d: %s", resp.StatusCode, string(respBody))
+	if err := postOptixWebhook("/api/optix/register-thumbnail", payload); err != nil {
+		log.Printf("[ThumbnailWorker] Callback failed for file %s: %v", fileID, err)
 	} else {
-		log.Printf("[ThumbnailWorker] Callback successful for file %s", fileID)
+		log.Printf("[ThumbnailWorker] Callback successful for file %s (%s)", fileID, status)
 	}
 }

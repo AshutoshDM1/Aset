@@ -38,6 +38,8 @@ export type UnifiedItem = {
   trashed?: boolean;
   processingStatus?: string | null;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type UnifiedTableProps = {
@@ -288,6 +290,8 @@ export function UnifiedTable({ items, onRefetch }: UnifiedTableProps) {
                       trashed={item.trashed}
                       url={item.url}
                       thumbnailUrl={item.thumbnailUrl}
+                      hasThumbnail={item.hasThumbnail}
+                      thumbnailStatus={item.thumbnailStatus}
                       onRefetch={onRefetch}
                       sizeMb={item.sizeMb}
                       createdAt={item.createdAt}
@@ -311,6 +315,9 @@ export function UnifiedTable({ items, onRefetch }: UnifiedTableProps) {
         createdAt={preview?.createdAt}
         starred={preview?.starred}
         trashed={preview?.trashed}
+        thumbnailUrl={preview?.thumbnailUrl}
+        hasThumbnail={preview?.hasThumbnail}
+        thumbnailStatus={preview?.thumbnailStatus}
         onRefetch={onRefetch}
         optimizationStats={optimizationStats}
         onOptimizeSuccess={(stats: any) => {

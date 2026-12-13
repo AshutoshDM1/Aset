@@ -62,7 +62,9 @@ export async function enqueueMediaProcess(payload: MediaJobPayload) {
 /**
  * Enqueues a thumbnail processing task to the Redis task list.
  */
-export async function enqueueThumbnailProcess(payload: MediaJobPayload) {
+export async function enqueueThumbnailProcess(
+  payload: MediaJobPayload,
+): Promise<boolean> {
   try {
     const client = getRedisClient();
     const queueKey = 'aset:thumbnail_tasks';
@@ -73,7 +75,9 @@ export async function enqueueThumbnailProcess(payload: MediaJobPayload) {
     console.log(
       `[MediaQueue] Enqueued thumbnail process job for file ${payload.fileId}`,
     );
+    return true;
   } catch (err) {
     console.error('[MediaQueue] Failed to enqueue thumbnail job:', err);
+    return false;
   }
 }

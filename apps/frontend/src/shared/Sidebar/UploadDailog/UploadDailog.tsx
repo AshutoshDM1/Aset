@@ -243,6 +243,15 @@ export default function UploadDailog() {
     void queryClient.invalidateQueries(
       trpc.file.listByFolder.queryFilter({ folderId }),
     );
+    void queryClient.invalidateQueries(
+      trpc.file.getThumbnailStats.queryFilter(),
+    );
+    void queryClient.invalidateQueries(
+      trpc.file.getMissingThumbnails.queryFilter(),
+    );
+    void queryClient.invalidateQueries(
+      trpc.file.getThumbnailQueue.queryFilter(),
+    );
     void queryClient.invalidateQueries(trpc.user.me.queryFilter());
     toast.success('Finished processing upload queue!');
   };

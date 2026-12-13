@@ -61,6 +61,8 @@ export const listByFolderHandler = async ({
       trashed: true,
       processingStatus: true,
       thumbnailUrl: true,
+      hasThumbnail: true,
+      thumbnailStatus: true,
     },
   });
   return rows.map((f) => ({
@@ -73,5 +75,7 @@ export const listByFolderHandler = async ({
     processingStatus: f.processingStatus,
     url: resolvePublicFileUrl(f.s3Url),
     thumbnailUrl: f.thumbnailUrl ? resolvePublicFileUrl(f.thumbnailUrl) : null,
+    hasThumbnail: f.hasThumbnail,
+    thumbnailStatus: f.thumbnailStatus,
   }));
 };

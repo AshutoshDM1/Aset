@@ -21,13 +21,19 @@ import {
   Eye,
   Loader2,
   Image as ImageIcon,
+  RefreshCw,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { trpc } from '@/utils/trpc';
-import { useQueryClient, useMutation } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
+import {
+  isImageFileName,
+  isPdfFileName,
+  isVideoFileName,
+} from '@/utils/file/file-utils';
 import FileThumbnail from './FileThumbnail';
 
 interface DetailsDialogProps {
@@ -42,6 +48,8 @@ interface DetailsDialogProps {
   trashed?: boolean;
   url?: string;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   onRefetch?: () => void;
   processingStatus?: string | null;
 }
@@ -58,6 +66,8 @@ export function DetailsDialog({
   trashed = false,
   url,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   onRefetch,
   processingStatus,
 }: DetailsDialogProps) {
@@ -65,6 +75,92 @@ export function DetailsDialog({
   const [copiedId, setCopiedId] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedThumbnail, setCopiedThumbnail] = useState(false);
+
+  const { data: thumbnailInfo, refetch: refetchThumbnailInfo } = useQuery({
+    ...trpc.file.getThumbnailStatus.queryOptions({ fileId: id }),
+    enabled: open && type === 'file' && Boolean(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.thumbnailStatus;
+      return status === 'queued' || status === 'processing' ? 2500 : false;
+    },
+  });
+
+  const effectiveHasThumbnail =
+    thumbnailInfo?.hasThumbnail ?? hasThumbnail ?? Boolean(thumbnailUrl);
+  const effectiveThumbnailStatus =
+    thumbnailInfo?.thumbnailStatus ?? thumbnailStatus ?? null;
+  const effectiveThumbnailUrl =
+    thumbnailInfo?.thumbnailUrl ?? thumbnailUrl ?? null;
+  const isThumbnailSupported =
+    thumbnailInfo?.isSupported ??
+    (isImageFileName(name) || isVideoFileName(name) || isPdfFileName(name));
+  const isFileOwner = thumbnailInfo?.isOwner ?? true;
+
+  const prevStatusRef = useRef<{ id: string; status: string | null }>({
+    id,
+    status: effectiveThumbnailStatus,
+  });
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    if (
+      open &&
+      type === 'file' &&
+      prev.id === id &&
+      (prev.status === 'queued' || prev.status === 'processing') &&
+      (effectiveThumbnailStatus === 'completed' ||
+        effectiveThumbnailStatus === 'failed')
+    ) {
+      void queryClient.invalidateQueries(trpc.file.listByFolder.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getRecent.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getStarred.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getTrash.queryFilter());
+      void queryClient.invalidateQueries(
+        trpc.file.getMissingThumbnails.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailQueue.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailStats.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailHistory.queryFilter(),
+      );
+      onRefetch?.();
+    }
+    prevStatusRef.current = { id, status: effectiveThumbnailStatus };
+  }, [id, effectiveThumbnailStatus, open, type, queryClient, onRefetch]);
+
+  const regenerateThumbnailMutation = useMutation({
+    ...trpc.file.regenerateThumbnail.mutationOptions(),
+    onSuccess: (res) => {
+      toast.success(
+        res.alreadyQueued
+          ? 'Thumbnail is already in the generation queue'
+          : 'Thumbnail generation queued',
+      );
+      void refetchThumbnailInfo();
+      void queryClient.invalidateQueries(
+        trpc.file.getMissingThumbnails.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailQueue.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailStats.queryFilter(),
+      );
+      void queryClient.invalidateQueries(trpc.file.listByFolder.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getRecent.queryFilter());
+      onRefetch?.();
+    },
+    onError: (err) => {
+      toast.error(err.message || 'Could not queue thumbnail regeneration');
+    },
+  });
+
+  const isThumbnailActive =
+    effectiveThumbnailStatus === 'queued' ||
+    effectiveThumbnailStatus === 'processing';
 
   const folderStarMutation = useMutation({
     ...trpc.folder.toggleStar.mutationOptions(),
@@ -161,7 +257,7 @@ export function DetailsDialog({
               ) : (
                 <FileThumbnail
                   name={name}
-                  thumbnailUrl={thumbnailUrl}
+                  thumbnailUrl={effectiveThumbnailUrl}
                   view="grid"
                   outerSvg={true}
                   fallbackIcon={LucideFileIcon}
@@ -266,6 +362,71 @@ export function DetailsDialog({
           </div>
 
           <div className="space-y-4">
+            {/* Thumbnail Boolean & Recreate Row (for files) */}
+            {type === 'file' && (
+              <div className="py-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="flex items-center gap-2 text-muted-foreground font-medium">
+                  <ImageIcon className="size-4 shrink-0" />
+                  Thumbnail
+                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border',
+                      isThumbnailActive
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                        : effectiveHasThumbnail
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                          : effectiveThumbnailStatus === 'failed'
+                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                            : 'bg-muted text-muted-foreground border-transparent',
+                    )}
+                  >
+                    {isThumbnailActive && (
+                      <Loader2 className="size-3 animate-spin" />
+                    )}
+                    {effectiveHasThumbnail ? 'True' : 'False'}
+                    {isThumbnailActive &&
+                      ` (${effectiveThumbnailStatus === 'processing' ? 'Generating' : 'Queued'})`}
+                    {!isThumbnailActive &&
+                      !effectiveHasThumbnail &&
+                      effectiveThumbnailStatus === 'failed' &&
+                      ' (Failed)'}
+                  </span>
+                  {isFileOwner && !trashed && isThumbnailSupported && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={
+                        regenerateThumbnailMutation.isPending ||
+                        isThumbnailActive
+                      }
+                      onClick={() =>
+                        regenerateThumbnailMutation.mutate({ fileId: id })
+                      }
+                      className="h-7 px-2.5 rounded-lg text-xs font-medium gap-1.5 cursor-pointer"
+                    >
+                      {regenerateThumbnailMutation.isPending ||
+                      isThumbnailActive ? (
+                        <>
+                          <Loader2 className="size-3 animate-spin text-primary" />
+                          {isThumbnailActive ? 'Processing...' : 'Queuing...'}
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="size-3" />
+                          {effectiveHasThumbnail
+                            ? 'Recreate Thumbnail'
+                            : 'Generate Thumbnail'}
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Processing Status Row (for videos only) */}
             {type === 'file' &&
               (name.toLowerCase().endsWith('.mp4') ||
@@ -373,7 +534,7 @@ export function DetailsDialog({
               )}
             </div>
             {/* Thumbnail URL Row (if applicable) */}
-            {type === 'file' && thumbnailUrl && (
+            {type === 'file' && effectiveThumbnailUrl && (
               <div className="flex flex-col gap-1.5 text-sm pt-1">
                 <span className="flex items-center gap-2 text-muted-foreground font-medium">
                   <ImageIcon className="size-4 shrink-0" />
@@ -381,14 +542,16 @@ export function DetailsDialog({
                 </span>
                 <div className="flex items-center gap-2 pl-6">
                   <code className="text-xs bg-muted/60 border border-border/40 px-2 py-1 rounded flex-1 truncate font-mono text-muted-foreground">
-                    {thumbnailUrl}
+                    {effectiveThumbnailUrl}
                   </code>
                   <div className="flex items-center gap-1 shrink-0">
                     <Button
                       variant="outline"
                       size="icon"
                       className="size-7 cursor-pointer"
-                      onClick={() => copyToClipboard(thumbnailUrl, 'thumbnail')}
+                      onClick={() =>
+                        copyToClipboard(effectiveThumbnailUrl, 'thumbnail')
+                      }
                       title="Copy Thumbnail URL"
                     >
                       {copiedThumbnail ? (
@@ -405,7 +568,7 @@ export function DetailsDialog({
                       title="Open thumbnail in new tab"
                     >
                       <a
-                        href={thumbnailUrl}
+                        href={effectiveThumbnailUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

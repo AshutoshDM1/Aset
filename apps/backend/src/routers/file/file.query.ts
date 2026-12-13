@@ -7,6 +7,11 @@ import { getTrashHandler } from './query/getTrash';
 import { getMediaTracksHandler } from './query/getMediaTracks';
 import { getProcessingFilesHandler } from './query/getProcessingFiles';
 import { getDecodingHistoryHandler } from './query/getDecodingHistory';
+import { getThumbnailStatsHandler } from './query/getThumbnailStats';
+import { getMissingThumbnailsHandler } from './query/getMissingThumbnails';
+import { getThumbnailQueueHandler } from './query/getThumbnailQueue';
+import { getThumbnailHistoryHandler } from './query/getThumbnailHistory';
+import { getThumbnailStatusHandler } from './query/getThumbnailStatus';
 
 export const fileQueryRouter = router({
   listByFolder: protectedProcedure
@@ -26,4 +31,16 @@ export const fileQueryRouter = router({
   getProcessingFiles: protectedProcedure.query(getProcessingFilesHandler),
 
   getDecodingHistory: protectedProcedure.query(getDecodingHistoryHandler),
+
+  getThumbnailStats: protectedProcedure.query(getThumbnailStatsHandler),
+
+  getMissingThumbnails: protectedProcedure.query(getMissingThumbnailsHandler),
+
+  getThumbnailQueue: protectedProcedure.query(getThumbnailQueueHandler),
+
+  getThumbnailHistory: protectedProcedure.query(getThumbnailHistoryHandler),
+
+  getThumbnailStatus: protectedProcedure
+    .input(z.object({ fileId: z.string().uuid() }))
+    .query(getThumbnailStatusHandler),
 });

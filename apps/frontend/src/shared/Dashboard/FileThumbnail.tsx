@@ -29,7 +29,9 @@ export default function FileThumbnail({
   outerSvg = false,
   view = 'grid',
 }: FileThumbnailProps) {
-  const [errored, setErrored] = React.useState(false);
+  const [erroredUrl, setErroredUrl] = React.useState<string | null>(null);
+  const errored = Boolean(thumbnailUrl && erroredUrl === thumbnailUrl);
+
   const dot = name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot + 1).toUpperCase() : '';
 
@@ -43,7 +45,7 @@ export default function FileThumbnail({
           'size-full object-cover select-none pointer-events-none',
           className,
         )}
-        onError={() => setErrored(true)}
+        onError={() => setErroredUrl(thumbnailUrl)}
       />
     );
   }

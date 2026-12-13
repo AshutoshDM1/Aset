@@ -12,6 +12,9 @@ import { moveManyHandler } from './mutate/moveMany';
 import { toggleStarManyHandler } from './mutate/toggleStarMany';
 import { toggleTrashManyHandler } from './mutate/toggleTrashMany';
 import { deleteManyPermanentlyHandler } from './mutate/deleteManyPermanently';
+import { regenerateThumbnailHandler } from './mutate/regenerateThumbnail';
+import { regenerateAllMissingThumbnailsHandler } from './mutate/regenerateAllMissingThumbnails';
+import { clearThumbnailHistoryHandler } from './mutate/clearThumbnailHistory';
 
 export const fileMutationRouter = router({
   presignUpload: protectedProcedure
@@ -109,4 +112,16 @@ export const fileMutationRouter = router({
       }),
     )
     .mutation(deleteManyPermanentlyHandler),
+
+  regenerateThumbnail: protectedProcedure
+    .input(z.object({ fileId: z.string().uuid() }))
+    .mutation(regenerateThumbnailHandler),
+
+  regenerateAllMissingThumbnails: protectedProcedure.mutation(
+    regenerateAllMissingThumbnailsHandler,
+  ),
+
+  clearThumbnailHistory: protectedProcedure
+    .input(z.object({ jobId: z.string().uuid().optional() }).optional())
+    .mutation(clearThumbnailHistoryHandler),
 });

@@ -12,6 +12,7 @@ import { StorageOverview } from './Storage/StorageOverview';
 import { StoragePlans } from './Storage/StoragePlans';
 import { DeveloperSettings } from './Developer/DeveloperSettings';
 import { VideoDecodingSettings } from './VideoDecodingSettings';
+import { ThumbnailSettings } from './ThumbnailSettings';
 import { ProfileSettings } from './ProfileSettings';
 
 function RightPanel() {
@@ -31,6 +32,10 @@ function RightPanel() {
 
   if (activeTab === 'decoding') {
     return <VideoDecodingSettings />;
+  }
+
+  if (activeTab === 'thumbnails') {
+    return <ThumbnailSettings />;
   }
 
   return null; // future tabs rendered here

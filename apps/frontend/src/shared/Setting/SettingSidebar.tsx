@@ -10,6 +10,7 @@ const NAV_ITEMS: { id: SettingTab; label: string }[] = [
   { id: 'storage', label: 'Storage' },
   { id: 'developer', label: 'Developer SDK' },
   { id: 'decoding', label: 'Video Decoding' },
+  { id: 'thumbnails', label: 'Thumbnails' },
 ];
 
 export function SettingSidebar() {

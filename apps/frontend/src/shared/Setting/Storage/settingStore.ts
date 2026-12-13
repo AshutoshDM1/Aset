@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
-export type SettingTab = 'storage' | 'developer' | 'decoding' | 'profile';
+export type SettingTab =
+  | 'storage'
+  | 'developer'
+  | 'decoding'
+  | 'thumbnails'
+  | 'profile';
 export type StorageView = 'overview' | 'plans';
 
 interface SettingStore {
