@@ -1,6 +1,8 @@
 # Place `.env` next to this file (Neon DATABASE_URL, Clerk, R2, PORT, etc.).
 # Run: docker compose up --build -d
 
+name: aset-infra
+
 services:
   postgres:
     image: postgres:16-alpine

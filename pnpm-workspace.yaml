@@ -5,5 +5,8 @@ allowBuilds:
   '@clerk/shared': true
   '@prisma/engines': true
   esbuild: true
+  ffmpeg-static: true
   msw: true
   prisma: true
+  sharp: true
+  unrs-resolver: true

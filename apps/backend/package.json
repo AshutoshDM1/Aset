@@ -14,6 +14,8 @@
     "push": "pnpm dlx prisma db push",
     "pull": "pnpm dlx prisma db pull",
     "studio": "pnpm dlx prisma studio",
+    "migrate:r2-url:dry": "tsx src/seed/migrateR2Url.ts --old=https://aset-s3.elitecoder.tech --new=https://aset-s3.elitedev.online --dry-run",
+    "migrate:r2-url": "tsx src/seed/migrateR2Url.ts --old=https://aset-s3.elitecoder.tech --new=https://aset-s3.elitedev.online",
     "lint": "eslint .",
     "lint:fix": "eslint --fix ."
   },

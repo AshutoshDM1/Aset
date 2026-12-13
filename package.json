@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "pnpm --parallel -r dev",
+    "dev": "pnpm --filter aset-frontend --filter aset-backend  --parallel dev",
     "dev:frontend": "pnpm --filter aset-frontend dev",
     "dev:backend": "pnpm --filter aset-backend dev",
     "push": "cd apps/backend && npx prisma db push && cd ../..",
