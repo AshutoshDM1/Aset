@@ -8,7 +8,7 @@
     "dev": "pnpm --filter aset-frontend --filter aset-backend  --parallel dev",
     "dev:frontend": "pnpm --filter aset-frontend dev",
     "dev:backend": "pnpm --filter aset-backend dev",
-    "push": "cd apps/backend && npx prisma db push && cd ../..",
+    "push": "pnpm --filter aset-backend push",
     "optix": "air",
     "build": "pnpm -r build",
     "build:vercel": "pnpm --filter aset-backend exec prisma generate && pnpm --filter aset-frontend build",
