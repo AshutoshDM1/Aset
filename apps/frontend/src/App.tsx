@@ -10,10 +10,13 @@ import Trash from './pages/Trash/Trash';
 import MyFiles from './pages/MyFiles/MyFiles';
 import DashboardStats from './pages/Dashboard/DashboardStats';
 import RequireDashboardAccess from './shared/auth/RequireDashboardAccess';
-import FontChanger, { FontInitializer } from './shared/FontChanger/FontChanger';
+import FontChanger, {
+  FontInitializer,
+} from '@/components/ashutoshdm1/font-changer/FontChanger';
 import SignInPage from './pages/SignIn/SignIn';
 import PricingPage from './pages/Pricing/Pricing';
 import BillingPage from './pages/Billing/Billing';
+import DocsPage from './pages/Docs/Docs';
 import { PricingDailog } from '@/shared/BillingDailog/PricingDailog';
 import { BillingDailog } from '@/shared/BillingDailog/BillingDailog';
 
@@ -28,12 +31,13 @@ function App() {
       <BillingDailog />
       {FontStudio && (
         <>
-          {/* <FontStudio.FontInitializer />
-          <FontStudio.FontChanger /> */}
+          <FontStudio.FontInitializer />
+          <FontStudio.FontChanger />
         </>
       )}
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/docs" element={<DocsPage />} />
         <Route path="/sign-in" element={<SignInPage />} />
         <Route element={<RequireDashboardAccess />}>
           <Route path="/dashboard" element={<Dashboard />}>

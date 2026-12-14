@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useMotionValue, motion } from 'motion/react';
-import { Sparkles, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CheckCheck, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ImagePreviewProps, ImageState } from './types';
 import { ImageViewport } from './ImageViewport';
 import { ImageFloatingToolbar } from './ImageFloatingToolbar';
@@ -134,7 +134,7 @@ export function ImagePreview({
           >
             <div className="flex items-center gap-3">
               <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                <Sparkles className="size-5 animate-pulse" />
+                <CheckCheck className="size-5" />
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-semibold text-emerald-100">

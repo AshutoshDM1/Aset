@@ -30,7 +30,7 @@ export function TextViewer({
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden w-full max-w-5xl mx-auto px-4 md:px-6 pt-24 pb-28">
-      <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar bg-white/5 border border-white/10 backdrop-blur-md rounded-2xl p-4 md:p-6 shadow-2xl relative">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar bg-white/5 border border-white/10 backdrop-blur-md rounded-2xl p-4 shadow-2xl relative">
         {isMd ? (
           <MarkdownRenderer content={content} sizeClass={sizeClass} />
         ) : (
@@ -49,7 +49,7 @@ export function TextViewer({
                   className="flex items-start leading-6 hover:bg-white/5 transition-colors rounded-xs"
                 >
                   {lineNumbers && (
-                    <span className="w-11 shrink-0 text-right pr-3.5 mr-3.5 border-r border-white/10 text-white/35 select-none tabular-nums">
+                    <span className="w-5 shrink-0 text-right pr-2 mr-2 text-white/35 select-none tabular-nums">
                       {idx + 1}
                     </span>
                   )}

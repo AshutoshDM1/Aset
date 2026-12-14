@@ -16,6 +16,16 @@ export const UPLOAD_MOTION_TOKENS = {
     stiffness: 280,
     damping: 24,
   },
+  springSelection: {
+    type: 'spring' as const,
+    stiffness: 300,
+    damping: 30,
+  },
+  springHighlight: {
+    type: 'spring' as const,
+    stiffness: 500,
+    damping: 40,
+  },
   disclosure: {
     duration: 0.35,
     ease: [0.215, 0.61, 0.355, 1] as const,
@@ -32,8 +42,8 @@ export const UPLOAD_MOTION_TOKENS = {
     duration: 0.15,
     ease: [0, 0, 0.58, 1] as const,
   },
-  pressScale: 0.97,
-  toastScale: 0.96,
+  pressScale: 0.985,
+  toastScale: 0.98,
   blurDisclosure: 'blur(2px)',
   blurSurface: 'blur(4px)',
   blurPanel: 'blur(5px)',

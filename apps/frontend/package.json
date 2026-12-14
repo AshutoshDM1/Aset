@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@clerk/react": "^6.1.4",
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/figtree": "^5.2.10",
     "@gsap/react": "^2.1.2",
     "@hugeicons/core-free-icons": "^4.1.1",

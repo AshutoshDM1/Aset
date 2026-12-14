@@ -180,66 +180,65 @@ export default function FolderSelectionStage() {
         <span className="text-xs font-medium text-muted-foreground">
           Destination
         </span>
-        <motion.button
+      </div>
+
+      {/* 1-click folder pills + inline New folder */}
+      <div
+        role="radiogroup"
+        aria-label="Destination folder"
+        className="flex flex-wrap items-center justify-between gap-1.5 max-h-24 overflow-y-auto custom-scrollbar pr-0.5"
+      >
+        <div className="flex gap-1">
+          {folders.map((f) => {
+            const isSelected = folderId === f.id;
+
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                disabled={createFolderMutation.isPending}
+                onClick={() => setFolderId(f.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg py-1 text-xs font-medium transition-colors duration-150 cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-inset',
+                  isSelected
+                    ? 'bg-primary/10 border-primary/40 text-primary'
+                    : 'bg-muted/70 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/50',
+                )}
+              >
+                <Folder
+                  className={cn(
+                    'size-3.5 shrink-0 transition-colors duration-150',
+                    isSelected && 'fill-current',
+                  )}
+                />
+                <span className="truncate max-w-40">{f.name}</span>
+                {f.isShared && (
+                  <span className="text-[10px] opacity-70 shrink-0">
+                    Shared
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
           type="button"
           aria-expanded={showCreateFolder}
           disabled={createFolderMutation.isPending}
           onClick={() => setShowCreateFolder((prev) => !prev)}
-          {...getUploadPressProps(
-            !createFolderMutation.isPending,
-            shouldReduceMotion,
-          )}
           className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'h-6 px-2 rounded-md text-[11px] font-medium gap-1 text-muted-foreground hover:text-foreground cursor-pointer transition-colors active:translate-y-0',
-            showCreateFolder && 'bg-muted text-foreground',
+            'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-dashed text-xs font-medium transition-colors duration-150 cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-inset',
+            showCreateFolder
+              ? 'border-foreground/40 bg-muted/60 text-foreground'
+              : 'border-border/80 bg-transparent text-muted-foreground hover:text-foreground hover:border-foreground/30 hover:bg-muted/40',
           )}
         >
-          <FolderPlus className="size-3" />
+          <FolderPlus className="size-3.5 shrink-0" />
           <span>New folder</span>
-        </motion.button>
-      </div>
-
-      {/* 1-click folder pills */}
-      <div
-        role="radiogroup"
-        aria-label="Destination folder"
-        className="flex flex-wrap gap-1.5 max-h-[92px] overflow-y-auto custom-scrollbar pr-0.5"
-      >
-        {folders.map((f) => {
-          const isSelected = folderId === f.id;
-          return (
-            <motion.button
-              key={f.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              disabled={createFolderMutation.isPending}
-              onClick={() => setFolderId(f.id)}
-              {...getUploadPressProps(
-                !createFolderMutation.isPending,
-                shouldReduceMotion,
-              )}
-              className={cn(
-                'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs transition-colors cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-                isSelected
-                  ? 'bg-primary/10 border-primary/40 text-primary font-medium'
-                  : 'bg-muted/25 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/50',
-              )}
-            >
-              <Folder
-                className={cn(
-                  'size-3.5 shrink-0',
-                  isSelected && 'fill-current',
-                )}
-              />
-              <span className="truncate max-w-[160px]">{f.name}</span>
-              {f.isShared && (
-                <span className="text-[10px] opacity-70 shrink-0">Shared</span>
-              )}
-            </motion.button>
-          );
-        })}
+        </button>
       </div>
 
       <AnimatePresence initial={false}>

@@ -1,10 +1,25 @@
-import './PageLoader.css';
+import {
+  Loader as EasyUILoader,
+  type LoaderProps,
+} from '@/components/ui/loader';
+import { cn } from '@/lib/utils';
 
-const Loader = () => {
+const Loader = ({
+  variant = 'arc',
+  size = 32,
+  label = 'Loading',
+  className,
+  ...props
+}: LoaderProps) => {
   return (
-    <div className="page-loader" role="status" data-slot="loader">
-      <div className="page-loader__mark" aria-hidden />
-      <span className="sr-only">Loading</span>
+    <div className="flex items-center justify-center">
+      <EasyUILoader
+        variant={variant}
+        size={size}
+        label={label}
+        className={cn('text-primary', className)}
+        {...props}
+      />
     </div>
   );
 };

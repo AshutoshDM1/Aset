@@ -1,14 +1,12 @@
-import './PageLoader.css';
+import Loader from './Loader';
 
 const PageLoader = () => {
   return (
     <div
-      className="page-loader min-h-screen w-full bg-background "
-      role="status"
+      className="min-h-screen w-full bg-background flex items-center justify-center"
       aria-live="polite"
     >
-      <div className="page-loader__mark" aria-hidden />
-      <span className="sr-only">Loading</span>
+      <Loader variant="arc" size={32} label="Loading" />
     </div>
   );
 };

@@ -19,7 +19,8 @@ const FooterLinkColumn = ({ title, links }: FooterLinkColumnProps) => {
       </p>
       <ul className="flex flex-col gap-2.5">
         {links.map((link) => {
-          const isInternalRoute = link.href.startsWith('/');
+          const isInternalRoute =
+            link.href.startsWith('/') && !link.href.includes('#');
           const isExternal = link.href.startsWith('http');
           const baseClass =
             'text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors duration-200 flex items-center gap-2';

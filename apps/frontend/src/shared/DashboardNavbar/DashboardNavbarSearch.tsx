@@ -33,7 +33,7 @@ export function DashboardNavbarSearch({ className }: { className?: string }) {
         type="button"
         onClick={openSearch}
         className={cn(
-          'relative hidden 2xl:flex h-11 w-full items-center justify-start rounded-xl border border-input/80 bg-background px-10  text-sm text-muted-foreground transition-colors hover:bg-muted/40 cursor-pointer select-none text-left outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          'relative hidden 2xl:flex h-11 w-full items-center justify-start rounded-full border border-input/80 bg-background px-10  text-sm text-muted-foreground transition-colors hover:bg-muted/40 cursor-pointer select-none text-left outline-none focus-visible:ring-1 focus-visible:ring-ring',
           className,
         )}
       >
