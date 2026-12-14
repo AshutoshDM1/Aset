@@ -3,11 +3,13 @@ import {
   ChevronDown,
   Clock3,
   Folder,
-  Home,
+  HardDrive,
+  KeyRound,
   Star,
   Trash2,
   Users,
 } from 'lucide-react';
+import { GoogleDrive, MapArrowUp } from 'reicon-react';
 import {
   AnimatePresence,
   MotionConfig,
@@ -28,6 +30,7 @@ import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import Logo from '@/shared/Navbar/Logo';
 import { useBillingStore } from '@/store/billingStore';
+import { useSettingStore } from '@/shared/Setting/Storage/settingStore';
 import { trpc } from '@/utils/trpc';
 
 // Animate UI tokens scaled by tempo = 0.7 (30% snappier; stiffness / tempo², damping / tempo, duration * tempo)
@@ -119,32 +122,72 @@ function SidebarStorageCard({
 }) {
   const { data, isPending } = useQuery(trpc.user.me.queryOptions());
   const openPricing = useBillingStore((state) => state.openPricing);
+  const openByokDialog = useSettingStore((state) => state.openByokDialog);
 
   const storage = data?.storage;
+  const isCustomR2 = Boolean(storage?.isCustomR2);
   const totalMb = storage?.totalStorage ?? 0;
   const usedMb = storage?.usedStorage ?? 0;
   const percent =
     totalMb > 0 ? Math.min(100, Math.round((usedMb / totalMb) * 100)) : 0;
 
+  const isNearLimit = !isCustomR2 && percent >= 80;
+
   return (
-    <Card size="sm" className="bg-card/60">
+    <Card size="sm" className="bg-card/60 border-border/70">
       <CardHeader className="pb-0">
         <CardTitle className="flex items-center gap-2 text-sm">
-          <Home aria-hidden className="size-4 text-primary" />
+          <GoogleDrive size={16} />
           Storage
-          <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">
-            {isPending ? '—' : `${percent}%`}
-          </span>
+          {isPending ? (
+            <span className="ml-auto text-xs font-normal text-muted-foreground">
+              —
+            </span>
+          ) : isCustomR2 ? (
+            <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              BYO-R2
+            </span>
+          ) : (
+            <span
+              className={cn(
+                'ml-auto text-xs font-medium tabular-nums',
+                isNearLimit ? 'text-amber-500' : 'text-muted-foreground',
+              )}
+            >
+              {percent}%
+            </span>
+          )}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <Progress value={percent} />
-        <p className="text-xs text-muted-foreground">
+      <CardContent className="space-y-2.5">
+        {!isCustomR2 && (
+          <Progress
+            value={percent}
+            className={cn(
+              'h-1.5',
+              percent >= 95 &&
+                '*:data-[slot=progress-indicator]:bg-destructive',
+              percent >= 80 &&
+                percent < 95 &&
+                '*:data-[slot=progress-indicator]:bg-amber-500',
+            )}
+          />
+        )}
+        <p className="text-xs text-muted-foreground leading-relaxed">
           {isPending ? (
             'Loading storage…'
+          ) : isCustomR2 ? (
+            <>
+              <span className="font-medium text-foreground tabular-nums">
+                {mbToGb(usedMb)} GB
+              </span>{' '}
+              stored in your{' '}
+              <span className="font-medium text-foreground">Cloudflare R2</span>{' '}
+              bucket.
+            </>
           ) : (
             <>
-              You&apos;ve used{' '}
               <span className="font-medium text-foreground tabular-nums">
                 {mbToGb(usedMb)} GB
               </span>{' '}
@@ -152,12 +195,12 @@ function SidebarStorageCard({
               <span className="font-medium text-foreground tabular-nums">
                 {mbToGb(totalMb)} GB
               </span>{' '}
-              total storage.
+              free storage used.
             </>
           )}
         </p>
       </CardContent>
-      <CardFooter className="pt-0">
+      <CardFooter className="pt-0 flex flex-col gap-2">
         <motion.button
           type="button"
           onClick={() => openPricing('monthly')}
@@ -170,10 +213,37 @@ function SidebarStorageCard({
           transition={SIDEBAR_MOTION.springPress}
           className={cn(
             buttonVariants({ variant: 'secondary', size: 'sm' }),
-            'w-full cursor-pointer transition-colors active:translate-y-0',
+            'w-full cursor-pointer transition-all active:translate-y-0 gap-1.5 font-medium shadow-xs',
           )}
         >
-          Upgrade Plan
+          <MapArrowUp size={20} /> Upgrade Plan
+        </motion.button>
+        <p className="-my-1">or</p>
+        <motion.button
+          type="button"
+          onClick={openByokDialog}
+          initial={{ transform: 'scale(1)' }}
+          whileTap={
+            shouldReduceMotion
+              ? undefined
+              : { transform: `scale(${SIDEBAR_MOTION.pressScale})` }
+          }
+          transition={SIDEBAR_MOTION.springPress}
+          className={cn(
+            'w-full flex items-center justify-center rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer',
+            isCustomR2
+              ? 'border-emerald-500/30 bg-emerald-500/5 text-foreground hover:bg-emerald-500/10'
+              : 'border-dashed border-border hover:border-primary/40 bg-background/60 hover:bg-muted/50 text-foreground',
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            {isCustomR2 ? (
+              <HardDrive aria-hidden className="size-3.5 text-emerald-500" />
+            ) : (
+              <KeyRound aria-hidden className="size-3.5 text-primary" />
+            )}
+            <span>{isCustomR2 ? 'Manage R2 Keys' : 'Use Own R2 Keys'}</span>
+          </span>
         </motion.button>
       </CardFooter>
     </Card>

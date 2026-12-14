@@ -10,6 +10,7 @@ import { SETTING_MOTION_TOKENS } from './settingMotion';
 const NAV_ITEMS: { id: SettingTab; label: string }[] = [
   { id: 'profile', label: 'Profile' },
   { id: 'storage', label: 'Storage' },
+  { id: 'byok', label: 'BYOK (R2)' },
   { id: 'developer', label: 'Developer SDK' },
   { id: 'decoding', label: 'Video Decoding' },
   { id: 'thumbnails', label: 'Thumbnails' },

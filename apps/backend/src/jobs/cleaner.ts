@@ -30,33 +30,6 @@ export async function checkAndFailLongRunningDecodings() {
   }
 }
 
-// Background task to expire storage trials older than 15 days
-export async function checkAndExpireTrials() {
-  try {
-    const now = new Date();
-    const result = await db.userStorage.updateMany({
-      where: {
-        plan: 'trial',
-        trialExpiresAt: {
-          lte: now,
-        },
-      },
-      data: {
-        plan: 'free',
-        totalStorage: 5 * 1024, // 5 GB free limit in MB
-        trialExpiresAt: null,
-      },
-    });
-    if (result.count > 0) {
-      console.log(
-        `[Cleaner] Automatically expired ${result.count} storage trials.`,
-      );
-    }
-  } catch (err) {
-    console.error('[Cleaner] Failed to clean up expired trials:', err);
-  }
-}
-
 // One-time safe backfill for legacy files that already had a thumbnailUrl prior to hasThumbnail
 export async function backfillLegacyThumbnails() {
   try {
@@ -181,8 +154,4 @@ export function startStaleDecodingsCleaner() {
   // Clean thumbnail history older than 5 days on startup, and every 6 hours
   cleanupOldThumbnailHistory();
   setInterval(cleanupOldThumbnailHistory, 6 * 60 * 60 * 1000);
-
-  // Check trial expiries on startup, and run every 24 hours
-  checkAndExpireTrials();
-  setInterval(checkAndExpireTrials, 24 * 60 * 60 * 1000);
 }

@@ -19,6 +19,7 @@ import BillingPage from './pages/Billing/Billing';
 import DocsPage from './pages/Docs/Docs';
 import { PricingDailog } from '@/shared/BillingDailog/PricingDailog';
 import { BillingDailog } from '@/shared/BillingDailog/BillingDailog';
+import { CustomR2Dialog } from '@/shared/Setting/Storage/CustomR2Dialog';
 
 const FontStudio = import.meta.env.DEV
   ? { FontInitializer, FontChanger }
@@ -29,6 +30,7 @@ function App() {
     <>
       <PricingDailog />
       <BillingDailog />
+      <CustomR2Dialog />
       {FontStudio && (
         <>
           <FontStudio.FontInitializer />

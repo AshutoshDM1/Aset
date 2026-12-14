@@ -10,6 +10,7 @@ import { useSettingStore } from './Storage/settingStore';
 import { SettingSidebar } from './SettingSidebar';
 import { StorageOverview } from './Storage/StorageOverview';
 import { StoragePlans } from './Storage/StoragePlans';
+import { CustomR2Settings } from './Storage/CustomR2Settings';
 import { DeveloperSettings } from './Developer/DeveloperSettings';
 import { VideoDecodingSettings } from './VideoDecoding/VideoDecodingSettings';
 import { ThumbnailSettings } from './Thumbnails/ThumbnailSettings';
@@ -20,6 +21,10 @@ function RightPanel() {
 
   if (activeTab === 'storage') {
     return storageView === 'plans' ? <StoragePlans /> : <StorageOverview />;
+  }
+
+  if (activeTab === 'byok') {
+    return <CustomR2Settings />;
   }
 
   if (activeTab === 'profile') {

@@ -1,6 +1,11 @@
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../../../context';
-import { extractObjectKey, deleteObject } from '../../../utils/r2';
+import {
+  extractObjectKey,
+  deleteObject,
+  resolveUserR2Config,
+  getDefaultR2Config,
+} from '../../../utils/r2';
 
 export interface DeletePermanentlyInput {
   id: string;
@@ -24,21 +29,25 @@ export const deletePermanentlyHandler = async ({
     });
   }
 
+  const r2Config = file.isCustomR2
+    ? (await resolveUserR2Config(file.ownerId)).config
+    : getDefaultR2Config();
+
   const keysToDelete: string[] = [];
-  keysToDelete.push(extractObjectKey(file.s3Url));
+  keysToDelete.push(extractObjectKey(file.s3Url, r2Config));
   if (file.thumbnailUrl) {
-    keysToDelete.push(extractObjectKey(file.thumbnailUrl));
+    keysToDelete.push(extractObjectKey(file.thumbnailUrl, r2Config));
   }
   file.subtitles.forEach((sub) => {
-    keysToDelete.push(extractObjectKey(sub.s3Url));
+    keysToDelete.push(extractObjectKey(sub.s3Url, r2Config));
   });
   file.audioTracks.forEach((aud) => {
-    keysToDelete.push(extractObjectKey(aud.s3Url));
+    keysToDelete.push(extractObjectKey(aud.s3Url, r2Config));
   });
 
   for (const key of keysToDelete) {
     try {
-      await deleteObject(key);
+      await deleteObject(key, r2Config);
     } catch (err) {
       console.error(`Failed to delete S3 asset ${key}:`, err);
     }

@@ -7,6 +7,8 @@ import {
   deleteObject,
   extractObjectKey,
   uploadObject,
+  resolveUserR2Config,
+  getDefaultR2Config,
 } from '../utils/r2';
 import { getThumbnailFileType } from '../utils/thumbnail';
 
@@ -51,19 +53,23 @@ export async function optixUpdateFileHandler(req: Request, res: Response) {
       fileName,
     );
 
+    const r2Config = file.isCustomR2
+      ? (await resolveUserR2Config(file.ownerId)).config
+      : getDefaultR2Config();
+
     // 3. Upload to Cloudflare R2
-    await uploadObject(newObjectKey, buffer, 'image/webp');
+    await uploadObject(newObjectKey, buffer, 'image/webp', r2Config);
 
     // 4. Delete old object from Cloudflare R2
     try {
-      const oldObjectKey = extractObjectKey(file.s3Url);
-      await deleteObject(oldObjectKey);
+      const oldObjectKey = extractObjectKey(file.s3Url, r2Config);
+      await deleteObject(oldObjectKey, r2Config);
     } catch (err) {
       console.error('Failed to delete old object from R2:', err);
     }
 
     // 5. Update database atomically inside a transaction
-    const newS3Url = storageUrlForKey(newObjectKey);
+    const newS3Url = storageUrlForKey(newObjectKey, r2Config);
     const sizeDiff = newSizeMb - file.sizeMb;
 
     const [updatedFile] = await db.$transaction([
@@ -85,7 +91,7 @@ export async function optixUpdateFileHandler(req: Request, res: Response) {
     res.status(200).json({
       id: updatedFile.id,
       name: updatedFile.name,
-      url: resolvePublicFileUrl(updatedFile.s3Url),
+      url: resolvePublicFileUrl(updatedFile.s3Url, r2Config),
       sizeMb: updatedFile.sizeMb,
     });
   } catch (error: any) {
@@ -255,13 +261,17 @@ export async function optixRegisterThumbnailHandler(
         : getThumbnailFileType(file.name) || 'image';
 
     if (resolvedStatus === 'completed') {
+      const r2Config = file.isCustomR2
+        ? (await resolveUserR2Config(file.ownerId)).config
+        : getDefaultR2Config();
+
       // Remove previous R2 thumbnail object when regenerating so storage does not leak
       if (file.thumbnailUrl) {
-        const oldKey = extractObjectKey(file.thumbnailUrl);
-        const newKey = extractObjectKey(thumbnailUrl);
+        const oldKey = extractObjectKey(file.thumbnailUrl, r2Config);
+        const newKey = extractObjectKey(thumbnailUrl, r2Config);
         if (oldKey && oldKey !== newKey) {
           try {
-            await deleteObject(oldKey);
+            await deleteObject(oldKey, r2Config);
           } catch (err) {
             console.error(
               `[Optix Webhook] Failed to delete old thumbnail object ${oldKey}:`,

@@ -8,7 +8,9 @@ import {
   storageUrlForKey,
   resolvePublicFileUrl,
   objectKeyPrefix,
+  resolveUserR2Config,
 } from '../utils/r2';
+import { checkAndTrackIngress } from '../utils/ingressLimiter';
 
 import { isUploadSizeAllowed } from '../config/maxSizeConfig';
 import {
@@ -112,7 +114,23 @@ async function authenticateSdk(
       return;
     }
 
-    // 6. Set authenticated user details on request
+    // 6. Enforce Free-plan monthly API ingress limit via Redis
+    const userStorage = await db.userStorage.findUnique({
+      where: { userId: apiKey.userId },
+      select: { plan: true },
+    });
+    const ingress = await checkAndTrackIngress(
+      apiKey.userId,
+      userStorage?.plan ?? 'free',
+    );
+    if (!ingress.allowed) {
+      res.status(429).json({
+        error: `Free plan monthly API ingress limit (${ingress.limit?.toLocaleString()} requests) reached. Upgrade to Pro for unlimited API ingress.`,
+      });
+      return;
+    }
+
+    // 7. Set authenticated user details on request
     req.sdkUser = {
       id: apiKey.userId,
       allowedFolderId: apiKey.folderId,
@@ -164,34 +182,43 @@ sdkRouter.post(
         return;
       }
 
-      if (storage.usedStorage + Number(sizeMb) > storage.totalStorage) {
-        res
-          .status(403)
-          .json({ error: 'Upload exceeds available storage quota' });
-        return;
-      }
+      const { config: r2Config, isCustom: isCustomR2 } =
+        await resolveUserR2Config(userId);
 
-      const { allowed, maxSize } = isUploadSizeAllowed(
-        storage.plan,
-        Number(sizeMb),
-      );
-      if (!allowed) {
-        res.status(400).json({
-          error: `File size (${Number(sizeMb).toFixed(1)} MB) exceeds the maximum upload limit of ${maxSize} MB for your ${storage.plan} plan.`,
-        });
-        return;
+      if (!isCustomR2) {
+        if (storage.usedStorage + Number(sizeMb) > storage.totalStorage) {
+          res
+            .status(403)
+            .json({ error: 'Upload exceeds available storage quota' });
+          return;
+        }
+
+        const { allowed, maxSize } = isUploadSizeAllowed(
+          storage.plan,
+          Number(sizeMb),
+        );
+        if (!allowed) {
+          res.status(400).json({
+            error: `File size (${Number(sizeMb).toFixed(1)} MB) exceeds the maximum upload limit of ${maxSize} MB for your ${storage.plan} plan.`,
+          });
+          return;
+        }
       }
 
       // Build S3 Object Key and generate presigned URL
       const resolvedContentType = contentType || 'application/octet-stream';
       const objectKey = buildObjectKey(userId, targetFolderId, fileName);
-      const uploadUrl = await presignPut(objectKey, resolvedContentType);
-      const publicUrl = storageUrlForKey(objectKey);
+      const uploadUrl = await presignPut(
+        objectKey,
+        resolvedContentType,
+        r2Config,
+      );
+      const publicUrl = storageUrlForKey(objectKey, r2Config);
 
       res.status(200).json({
         uploadUrl,
         objectKey,
-        publicUrl: resolvePublicFileUrl(publicUrl),
+        publicUrl: resolvePublicFileUrl(publicUrl, r2Config),
       });
     } catch (err: any) {
       console.error('[SDK Presign Error]:', err);
@@ -227,7 +254,9 @@ sdkRouter.post(
     }
 
     try {
-      const s3Url = storageUrlForKey(objectKey);
+      const { config: r2Config, isCustom: isCustomR2 } =
+        await resolveUserR2Config(userId);
+      const s3Url = storageUrlForKey(objectKey, r2Config);
       const resolvedFolderId =
         targetFolderId === 'root' ? null : targetFolderId;
       const shouldCreateThumbnail = isThumbnailSupported(name);
@@ -240,6 +269,7 @@ sdkRouter.post(
             sizeMb: Number(sizeMb),
             ownerId: userId,
             folderId: resolvedFolderId,
+            isCustomR2,
             hasThumbnail: false,
             thumbnailStatus: shouldCreateThumbnail ? 'queued' : null,
             thumbnailQueuedAt: shouldCreateThumbnail ? new Date() : null,
@@ -265,7 +295,7 @@ sdkRouter.post(
       res.status(200).json({
         id: newFile.id,
         name: newFile.name,
-        url: resolvePublicFileUrl(newFile.s3Url),
+        url: resolvePublicFileUrl(newFile.s3Url, r2Config),
         sizeMb: newFile.sizeMb,
         createdAt: newFile.createdAt,
       });

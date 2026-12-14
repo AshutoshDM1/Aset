@@ -5,6 +5,7 @@ import {
   objectKeyPrefix,
   storageUrlForKey,
   resolvePublicFileUrl,
+  resolveUserR2Config,
 } from '../../../utils/r2';
 import {
   dispatchThumbnailProcess,
@@ -74,7 +75,10 @@ export const createHandler = async ({
       message: 'Invalid object key',
     });
   }
-  const s3Url = storageUrlForKey(input.objectKey);
+  const { config: r2Config, isCustom: isCustomR2 } = await resolveUserR2Config(
+    ctx.auth.userId,
+  );
+  const s3Url = storageUrlForKey(input.objectKey, r2Config);
   const nameLower = input.name.toLowerCase();
   const isVideo =
     nameLower.endsWith('.mkv') ||
@@ -86,7 +90,9 @@ export const createHandler = async ({
     where: { userId: ctx.auth.userId },
     select: { plan: true },
   });
-  const isVideoDecodingAllowed = storage ? storage.plan !== 'free' : false;
+  const isVideoDecodingAllowed = storage
+    ? storage.plan !== 'free' && storage.plan !== 'self-hosted'
+    : false;
 
   const decodingRequested = input.decodingEnabled !== false; // default to true
   const shouldDecodeVideo =
@@ -103,6 +109,7 @@ export const createHandler = async ({
         sizeMb: input.sizeMb,
         ownerId: ctx.auth.userId,
         folderId: input.folderId,
+        isCustomR2,
         processingStatus: shouldDecodeVideo ? 'processing' : null,
         decodingEnabled: decodingRequested,
         hasThumbnail: false,
@@ -146,6 +153,6 @@ export const createHandler = async ({
   return {
     id: file.id,
     name: file.name,
-    url: resolvePublicFileUrl(file.s3Url),
+    url: resolvePublicFileUrl(file.s3Url, r2Config),
   };
 };

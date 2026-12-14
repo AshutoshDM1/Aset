@@ -1,14 +1,41 @@
-import { AlertCircle, CheckCircle2, FileIcon, X, XCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileIcon,
+  HardDrive,
+  Sparkles,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import FileThumbnail from '@/shared/Dashboard/FileThumbnail';
 import { cn } from '@/lib/utils';
+import { useBillingStore } from '@/store/billingStore';
+import { useSettingStore } from '@/shared/Setting/Storage/settingStore';
 import { UPLOAD_MOTION_TOKENS } from './uploadMotion';
 import { cancelFileUpload, useUploadStore } from './uploadStore';
 
+function isLimitError(msg?: string): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('not enough storage') ||
+    lower.includes('exceeds available storage') ||
+    lower.includes('maximum upload limit') ||
+    lower.includes('ingress limit')
+  );
+}
+
 export default function UploadProgressStage() {
-  const { files, persistStructure } = useUploadStore();
+  const { files, persistStructure, closeDialog } = useUploadStore();
+  const openPricing = useBillingStore((state) => state.openPricing);
+  const openByokDialog = useSettingStore((state) => state.openByokDialog);
+
+  const hasLimitError = files.some(
+    (f) => f.status === 'error' && isLimitError(f.errorMsg),
+  );
 
   const successCount = files.filter((f) => f.status === 'success').length;
   const errorCount = files.filter((f) => f.status === 'error').length;
@@ -153,6 +180,47 @@ export default function UploadProgressStage() {
           );
         })}
       </div>
+
+      {hasLimitError && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-foreground">
+              Storage or plan limit reached
+            </p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Upgrade your plan for managed storage, or connect your own
+              Cloudflare R2 bucket for unlimited storage at $0.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs cursor-pointer"
+              onClick={() => {
+                closeDialog();
+                openPricing();
+              }}
+            >
+              <Sparkles className="h-3 w-3 mr-1.5 text-primary" />
+              Upgrade Plan
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 text-xs cursor-pointer"
+              onClick={() => {
+                closeDialog();
+                openByokDialog();
+              }}
+            >
+              <HardDrive className="h-3 w-3 mr-1.5" />
+              Connect Your R2 (BYOK)
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

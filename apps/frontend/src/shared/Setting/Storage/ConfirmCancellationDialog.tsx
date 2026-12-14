@@ -28,7 +28,8 @@ export const ConfirmCancellationDialog: React.FC<
           </DialogTitle>
           <DialogDescription className="text-sm mt-2 text-muted-foreground">
             Are you sure you want to cancel your current plan and return to the
-            Starter (Free) plan? Your storage limit will be reset to 5 GB.
+            Self-Hosted (Free) plan? Your managed storage limit will be reset to
+            1 GB (BYO-R2 remains unlimited).
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex gap-2 justify-end mt-4">

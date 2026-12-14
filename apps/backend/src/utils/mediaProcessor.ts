@@ -1,5 +1,11 @@
 import { db } from './db';
-import { getR2Client, extractObjectKey, storageUrlForKey } from './r2';
+import {
+  getR2Client,
+  extractObjectKey,
+  storageUrlForKey,
+  resolveUserR2Config,
+  getDefaultR2Config,
+} from './r2';
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { createWriteStream, existsSync, chmodSync } from 'fs';
 import fs from 'fs/promises';
@@ -93,8 +99,11 @@ export async function processVideoTracks(fileId: string) {
     return;
   }
 
-  const objectKey = extractObjectKey(file.s3Url);
-  const bucket = process.env.R2_BUCKET?.trim();
+  const r2Config = file.isCustomR2
+    ? (await resolveUserR2Config(file.ownerId)).config
+    : getDefaultR2Config();
+  const objectKey = extractObjectKey(file.s3Url, r2Config);
+  const bucket = r2Config.bucket.trim();
   if (!bucket) {
     console.error(`[MediaProcessor] R2_BUCKET not configured`);
     return;
@@ -110,7 +119,7 @@ export async function processVideoTracks(fileId: string) {
     console.log(
       `[MediaProcessor] Downloading file: ${file.name} to ${inputFilePath}`,
     );
-    const client = getR2Client();
+    const client = getR2Client(r2Config);
     const getCommand = new GetObjectCommand({
       Bucket: bucket,
       Key: objectKey,
@@ -191,7 +200,7 @@ export async function processVideoTracks(fileId: string) {
         });
         await client.send(putCommand);
 
-        const subS3Url = storageUrlForKey(subObjectKey);
+        const subS3Url = storageUrlForKey(subObjectKey, r2Config);
 
         // Save to DB
         await db.subtitleTrack.create({
@@ -244,7 +253,7 @@ export async function processVideoTracks(fileId: string) {
         });
         await client.send(putCommand);
 
-        const audioS3Url = storageUrlForKey(audioObjectKey);
+        const audioS3Url = storageUrlForKey(audioObjectKey, r2Config);
 
         // Save to DB
         await db.audioTrack.create({

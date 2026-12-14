@@ -279,6 +279,9 @@ importers:
       recharts:
         specifier: 3.8.0
         version: 3.8.0(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react-is@19.2.5)(react@19.2.5)(redux@5.0.1)
+      reicon-react:
+        specifier: ^1.2.7
+        version: 1.2.7(react@19.2.5)
       shadcn:
         specifier: ^4.1.1
         version: 4.2.0(@types/node@24.12.2)(typescript@5.9.3)
@@ -9403,6 +9406,14 @@ packages:
       }
     engines: { node: '>= 0.4' }
 
+  reicon-react@1.2.7:
+    resolution:
+      {
+        integrity: sha512-kQAKEUa0m731XJwR1BDWFHHVTdj308kkvy91+0ZFpXPmKJZZ98+cA1Kd/gPTnvofRv3iP2G04GWb6ID7I0tOmA==,
+      }
+    peerDependencies:
+      react: '>=16.8.0'
+
   remeda@2.33.4:
     resolution:
       {
@@ -16872,6 +16883,10 @@ snapshots:
       get-proto: 1.0.1
       gopd: 1.2.0
       set-function-name: 2.0.2
+
+  reicon-react@1.2.7(react@19.2.5):
+    dependencies:
+      react: 19.2.5
 
   remeda@2.33.4: {}
 

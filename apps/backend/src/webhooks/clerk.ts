@@ -76,10 +76,8 @@ export async function clerkWebhookHandler(req: Request, res: Response) {
           return res.status(400).json({ error: 'No email on Clerk user' });
         }
 
-        const starterPlan = PRICING_PLANS.find((p) =>
-          p.name.toLowerCase().includes('starter'),
-        );
-        const starterStorageMb = starterPlan ? starterPlan.storageMb : 5 * 1024;
+        const freePlan = PRICING_PLANS.find((p) => p.monthlyPrice === 0);
+        const starterStorageMb = freePlan ? freePlan.storageMb : 1024;
 
         await db.user.upsert({
           where: { id: data.id },
@@ -93,8 +91,6 @@ export async function clerkWebhookHandler(req: Request, res: Response) {
                 totalStorage: starterStorageMb,
                 usedStorage: 0,
                 plan: 'free',
-                trialExpiresAt: null,
-                hasUsedTrial: false,
               },
             },
           },

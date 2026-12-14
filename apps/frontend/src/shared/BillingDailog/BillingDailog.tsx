@@ -79,39 +79,16 @@ export const BillingDailog: React.FC = () => {
     enabled: isBillingOpen,
   });
 
-  // Fetch user storage details to check trial eligibility
-  const { data: userData } = useQuery({
-    ...trpc.user.me.queryOptions(),
-    enabled: !!user && isBillingOpen,
-  });
-
   const isYearly = billingCycle === 'yearly';
-  const isTrial = selectedPlanName.toLowerCase() === 'trial';
 
   // Normalize selected plan
   const plansList = plans || [];
-  const selectedPlan = isTrial
-    ? {
-        name: '15-day Free Trial',
-        subtitle: 'Test drive Aset premium storage',
-        storage: '20 GB high-speed',
-        storageMb: 20 * 1024,
-        monthlyPrice: 0,
-        yearlyPrice: 0,
-        btnText: 'Start Trial',
-        description: 'Enjoy 20 GB of secure high-speed storage for 15 days.',
-        features: [
-          '20 GB secure high-speed storage',
-          'Full premium sharing capabilities',
-          'No credit card required',
-          'One-time trial per user account',
-        ],
-      }
-    : plansList.find(
-        (p) => p.name.toLowerCase() === selectedPlanName.toLowerCase(),
-      ) ||
-      plansList.find((p) => p.isPro) ||
-      plansList[0];
+  const selectedPlan =
+    plansList.find(
+      (p) => p.name.toLowerCase() === selectedPlanName.toLowerCase(),
+    ) ||
+    plansList.find((p) => p.isPro) ||
+    plansList[0];
 
   const basePriceUSD = selectedPlan
     ? isYearly
@@ -151,11 +128,7 @@ export const BillingDailog: React.FC = () => {
     ...trpc.user.updateStorageLimit.mutationOptions(),
     onSuccess: () => {
       void queryClient.invalidateQueries(trpc.user.me.queryFilter());
-      toast.success(
-        isTrial
-          ? 'Free trial activated successfully!'
-          : 'Subscription activated successfully!',
-      );
+      toast.success('Subscription activated successfully!');
       setPaymentSuccess(true);
       setTimeout(() => {
         closeBilling();
@@ -225,18 +198,15 @@ export const BillingDailog: React.FC = () => {
       return;
     }
 
-    let planId: 'free' | 'trial' | 'pro' | 'business' = 'free';
+    let planId: 'free' | 'pro' | 'business' = 'free';
     const limitMb = selectedPlan.storageMb;
-    if (limitMb === 20 * 1024) planId = 'trial';
-    else if (limitMb === 500 * 1024) planId = 'pro';
+    if (limitMb === 500 * 1024) planId = 'pro';
     else if (limitMb === 1024 * 1024) planId = 'business';
 
     upgradeStorage.mutate({ planId });
   };
 
   const isCheckoutLoading = upgradeStorage.isPending;
-  const hasUsedTrial = userData?.storage?.hasUsedTrial ?? false;
-  const isEligibleForTrial = !hasUsedTrial;
 
   if (!isBillingOpen) return null;
   if (isPlansLoading) {
@@ -248,34 +218,6 @@ export const BillingDailog: React.FC = () => {
         <DialogContent className="max-w-md p-8 flex flex-col items-center justify-center text-muted-foreground rounded-3xl border border-border bg-background">
           <Loader2 className="size-8 animate-spin text-primary mb-2" />
           <p className="text-xs font-semibold">Loading checkout details...</p>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  if (isTrial && !isEligibleForTrial) {
-    return (
-      <Dialog
-        open={isBillingOpen}
-        onOpenChange={(open) => !open && closeBilling()}
-      >
-        <DialogContent className="max-w-md p-6 flex flex-col items-center text-center space-y-4 rounded-3xl border border-border bg-background">
-          <div className="size-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">
-            <X className="size-6 stroke-2" />
-          </div>
-          <h3 className="text-base font-normal text-foreground">
-            Trial Not Available
-          </h3>
-          <p className="text-xs text-muted-foreground font-semibold leading-relaxed">
-            You have already redeemed your 15-day free trial on this account.
-            Please select one of our premium plans to upgrade your vault.
-          </p>
-          <Button
-            onClick={() => openPricing()}
-            className="rounded-xl px-4 py-2 text-xs font-normal bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer"
-          >
-            View Pricing Plans
-          </Button>
         </DialogContent>
       </Dialog>
     );
@@ -355,29 +297,27 @@ export const BillingDailog: React.FC = () => {
               </span>
             </div>
 
-            {/* Switch Billing Cycle (only if not free trial) */}
-            {!isTrial && (
-              <div className="flex items-center justify-between p-3 rounded-2xl border border-border/50 bg-card/40">
-                <span className="text-xs text-muted-foreground font-normal flex items-center gap-1.5">
-                  <Badge className="bg-emerald-500/10 hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-normal text-[9px] px-1.5 py-0.5 rounded-sm">
-                    Save ~20%
-                  </Badge>
-                  Annual Billing
-                </span>
-                <button
-                  onClick={handleToggleCycle}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                    isYearly ? 'bg-primary' : 'bg-muted'
+            {/* Switch Billing Cycle */}
+            <div className="flex items-center justify-between p-3 rounded-2xl border border-border/50 bg-card/40">
+              <span className="text-xs text-muted-foreground font-normal flex items-center gap-1.5">
+                <Badge className="bg-emerald-500/10 hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-none font-normal text-[9px] px-1.5 py-0.5 rounded-sm">
+                  Save ~20%
+                </Badge>
+                Annual Billing
+              </span>
+              <button
+                onClick={handleToggleCycle}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
+                  isYearly ? 'bg-primary' : 'bg-muted'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    isYearly ? 'translate-x-4' : 'translate-x-0'
                   }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                      isYearly ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            )}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Pricing Breakdown */}
