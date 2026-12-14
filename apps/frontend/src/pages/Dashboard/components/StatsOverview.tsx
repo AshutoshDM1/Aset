@@ -1,63 +1,57 @@
-import { FileText, Folder, Users, Star } from 'lucide-react';
-import { StatCard } from './StatCard';
+import { StatCard, StatGrid } from '@/components/easy-ui/stat-card';
+import { CHART_COLORS } from '@/lib/chart-primitives';
 import type { StatItem } from './mockData';
-
-const statConfig = {
-  files: {
-    icon: FileText,
-    iconClass: 'text-indigo-600 dark:text-indigo-400',
-    bgClass: 'bg-indigo-50 dark:bg-indigo-950/40',
-  },
-  folders: {
-    icon: Folder,
-    iconClass: 'text-blue-600 dark:text-blue-400',
-    bgClass: 'bg-blue-50 dark:bg-blue-950/40',
-  },
-  shared: {
-    icon: Users,
-    iconClass: 'text-emerald-600 dark:text-emerald-400',
-    bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
-  },
-  starred: {
-    icon: Star,
-    iconClass: 'text-amber-500 dark:text-amber-400',
-    bgClass: 'bg-amber-50 dark:bg-amber-950/40',
-  },
-};
 
 type StatsOverviewProps = {
   overview: StatItem[];
 };
 
+function parseNumericValue(raw: string): number {
+  const n = Number(raw.replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+function parseDelta(raw: string): number {
+  const n = parseFloat(raw.replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function buildSparkTrend(value: number, trend: StatItem['trend']): number[] {
+  if (trend === 'up' && value > 0) {
+    return [
+      0,
+      Math.round(value * 0.25),
+      Math.round(value * 0.5),
+      Math.round(value * 0.8),
+      value,
+    ];
+  }
+  if (trend === 'down') {
+    return [value + 4, value + 3, value + 2, value + 1, value];
+  }
+  return [value, value, value, value, value];
+}
+
 export function StatsOverview({ overview }: StatsOverviewProps) {
   return (
-    <section
-      aria-label="Overview stats"
-      className="grid gap-4 grid-cols-2 xl:grid-cols-4"
-    >
-      {overview.map((stat) => {
-        const config = statConfig[stat.id as keyof typeof statConfig];
-        const IconComponent = config?.icon;
-        return (
-          <StatCard
-            key={stat.id}
-            label={stat.label}
-            value={stat.value}
-            change={stat.change}
-            trend={stat.trend}
-            hint={stat.hint}
-            icon={
-              IconComponent ? (
-                <div
-                  className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${config.bgClass}`}
-                >
-                  <IconComponent className={`size-5 ${config.iconClass}`} />
-                </div>
-              ) : null
-            }
-          />
-        );
-      })}
+    <section aria-label="Overview stats">
+      <StatGrid>
+        {overview.map((stat, idx) => {
+          const numericVal = parseNumericValue(stat.value);
+          const delta = parseDelta(stat.change);
+          return (
+            <StatCard
+              key={stat.id}
+              label={stat.label}
+              value={numericVal}
+              trend={buildSparkTrend(numericVal, stat.trend)}
+              delta={delta}
+              period={stat.hint || 'Updated live'}
+              color={CHART_COLORS[idx % CHART_COLORS.length]}
+            />
+          );
+        })}
+      </StatGrid>
     </section>
   );
 }

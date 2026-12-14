@@ -56,10 +56,6 @@ services:
       - 'host.docker.internal:host-gateway'
     env_file:
       - ../optix/.env
-    environment:
-      PORT: ${OPTIX_PORT:-5001}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-redis_local_pwd}@redis:6379
-      BACKEND_URL: ${BACKEND_URL:-http://host.docker.internal:5000}
     ports:
       - '${OPTIX_PORT:-5001}:5001'
 

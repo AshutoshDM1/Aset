@@ -1,6 +1,4 @@
-import { Progress } from '@/components/ui/progress';
-import { Bar, BarChart, Cell, LabelList, XAxis, YAxis } from 'recharts';
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart';
+import { CHART_COLORS } from '@/lib/chart-primitives';
 import { formatBytes } from './mockData';
 import type { StorageSlice } from './mockData';
 
@@ -12,12 +10,6 @@ type StorageUsageProps = {
   };
 };
 
-const chartConfig = {
-  bytes: {
-    label: 'Storage Used',
-  },
-} satisfies ChartConfig;
-
 export function StorageUsage({ storage }: StorageUsageProps) {
   const { totalBytes, usedBytes, slices } = storage;
   const usedPct = Math.min(
@@ -25,75 +17,95 @@ export function StorageUsage({ storage }: StorageUsageProps) {
     totalBytes > 0 ? (usedBytes / totalBytes) * 100 : 0,
   );
 
-  // Use logarithmic or power scaling for visual bar width so small sizes are still beautiful and readable
-  const maxBytes = Math.max(...slices.map((s) => s.bytes), 1);
-  const chartData = slices.map((slice) => {
-    const pct = slice.bytes / maxBytes;
-    // If bytes is 0, give it a baseline 22% width so the text "Audio" fits beautifully.
-    // Otherwise, scale it between 30% and 100% using 4th root scale.
-    const visualValue = slice.bytes === 0 ? 22 : 30 + Math.pow(pct, 0.25) * 70;
+  const coloredSlices = slices.map((slice, idx) => ({
+    ...slice,
+    color: CHART_COLORS[idx % CHART_COLORS.length],
+  }));
 
-    return {
-      ...slice,
-      visualValue,
-      formattedBytes: formatBytes(slice.bytes),
-    };
-  });
+  const remainingBytes = Math.max(0, totalBytes - usedBytes);
 
   return (
-    <div className="h-full flex flex-col justify-between rounded-lg bg-background p-5 shadow-sm ring-1 ring-border/60">
+    <div className="h-full flex flex-col gap-5 rounded-2xl border border-border/60 bg-background p-5">
       <div>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Storage</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               {formatBytes(usedBytes)} of {formatBytes(totalBytes)} used
             </p>
           </div>
-          <span className="text-sm font-medium tabular-nums">
+          <span className="text-sm font-semibold tabular-nums">
             {usedPct.toFixed(0)}%
           </span>
         </div>
 
-        <Progress value={usedPct} className="mt-4" />
+        {/* Segmented proportional storage bar */}
+        <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-muted flex gap-0.5">
+          {coloredSlices
+            .filter((s) => s.bytes > 0)
+            .map((slice) => {
+              const widthPct =
+                totalBytes > 0 ? (slice.bytes / totalBytes) * 100 : 0;
+              return (
+                <div
+                  key={slice.id}
+                  style={{
+                    width: `${Math.max(widthPct, 1.5)}%`,
+                    backgroundColor: slice.color,
+                  }}
+                  className="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
+                  title={`${slice.label}: ${formatBytes(slice.bytes)}`}
+                />
+              );
+            })}
+        </div>
       </div>
 
-      <div className="mt-6 flex-1 flex items-center">
-        <ChartContainer config={chartConfig} className="h-60 w-full">
-          <BarChart
-            data={chartData}
-            layout="vertical"
-            margin={{ left: 0, right: 64, top: 0, bottom: 0 }}
-          >
-            <YAxis
-              dataKey="label"
-              type="category"
-              tickLine={false}
-              axisLine={false}
-              hide
-            />
-            <XAxis type="number" domain={[0, 100]} hide />
-            <Bar dataKey="visualValue" radius={4} barSize={36}>
-              {chartData.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
-              ))}
-              <LabelList
-                dataKey="label"
-                position="insideLeft"
-                offset={10}
-                className="fill-white font-medium select-none"
-                style={{ fontSize: '12px' }}
-              />
-              <LabelList
-                dataKey="formattedBytes"
-                position="right"
-                offset={10}
-                className="fill-foreground font-medium select-none"
-                style={{ fontSize: '12px' }}
-              />
-            </Bar>
-          </BarChart>
-        </ChartContainer>
+      {/* Category breakdown rows with mini bars */}
+      <div className="flex-1 flex flex-col justify-center gap-3.5">
+        {coloredSlices.map((slice) => {
+          const pct =
+            usedBytes > 0 ? Math.round((slice.bytes / usedBytes) * 100) : 0;
+          return (
+            <div key={slice.id} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: slice.color }}
+                  />
+                  <span className="font-medium text-foreground truncate">
+                    {slice.label}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                  <span className="text-foreground font-medium">
+                    {formatBytes(slice.bytes)}
+                  </span>
+                  <span className="text-muted-foreground w-8 text-right">
+                    {pct}%
+                  </span>
+                </div>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-muted/60">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor: slice.color,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="pt-3 border-t border-border/40 flex items-center justify-between text-xs text-muted-foreground">
+        <span>Available space</span>
+        <span className="font-medium text-foreground tabular-nums">
+          {formatBytes(remainingBytes)}
+        </span>
       </div>
     </div>
   );
