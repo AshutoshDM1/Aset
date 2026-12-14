@@ -21,7 +21,12 @@ import {
 } from './ThumbnailMetricsStrip';
 import { ThumbnailQueuePanel } from './ThumbnailQueuePanel';
 
-const TAB_ORDER: readonly ThumbnailTabKey[] = ['missing', 'queue', 'history'];
+const TAB_ORDER: readonly ThumbnailTabKey[] = [
+  'missing',
+  'queue',
+  'failed',
+  'history',
+];
 
 export function ThumbnailSettings() {
   return (
@@ -37,6 +42,7 @@ function ThumbnailSettingsContent() {
   const [activeTab, setActiveTab] = useState<ThumbnailTabKey>('missing');
   const [direction, setDirection] = useState<1 | -1>(1);
   const [pendingFileId, setPendingFileId] = useState<string | null>(null);
+  const [retryingFileId, setRetryingFileId] = useState<string | null>(null);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
   const prevQueueCountRef = useRef(0);
 
@@ -111,6 +117,27 @@ function ThumbnailSettingsContent() {
     },
   });
 
+  const retryOneMutation = useMutation({
+    ...trpc.file.retryThumbnail.mutationOptions(),
+    onMutate: ({ fileId }) => {
+      setRetryingFileId(fileId);
+    },
+    onSuccess: (res) => {
+      if (res.status === 'failed') {
+        toast.error('Max retries (3) reached. Moved to Failed tab.');
+      } else {
+        toast.success(`Thumbnail re-queued (attempt ${res.retryCount}/3)`);
+      }
+      invalidateThumbnailQueries();
+    },
+    onError: (err) => {
+      toast.error(err.message || 'Failed to retry thumbnail');
+    },
+    onSettled: () => {
+      setRetryingFileId(null);
+    },
+  });
+
   const generateAllMutation = useMutation({
     ...trpc.file.regenerateAllMissingThumbnails.mutationOptions(),
     onSuccess: (res) => {
@@ -173,6 +200,10 @@ function ThumbnailSettingsContent() {
   const missingFiles = missingData ?? [];
   const queueFiles = queueData ?? [];
   const history = historyData ?? [];
+  const failedJobs = useMemo(
+    () => history.filter((j) => j.status === 'failed'),
+    [history],
+  );
   const coveragePct =
     stats.totalSupportedCount > 0
       ? Math.round((stats.generatedCount / stats.totalSupportedCount) * 100)
@@ -182,9 +213,10 @@ function ThumbnailSettingsContent() {
     () => [
       { id: 'missing' as const, label: 'Missing', count: missingFiles.length },
       { id: 'queue' as const, label: 'Queue', count: queueFiles.length },
+      { id: 'failed' as const, label: 'Failed', count: failedJobs.length },
       { id: 'history' as const, label: 'History', count: history.length },
     ],
-    [missingFiles.length, queueFiles.length, history.length],
+    [missingFiles.length, queueFiles.length, failedJobs.length, history.length],
   );
 
   if (
@@ -333,7 +365,30 @@ function ThumbnailSettingsContent() {
               {...getPanelMotionProps(direction, shouldReduceMotion)}
               className="w-full h-full overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] pr-0.5"
             >
-              <ThumbnailQueuePanel queueFiles={queueFiles} />
+              <ThumbnailQueuePanel
+                queueFiles={queueFiles}
+                retryingFileId={retryingFileId}
+                onRetry={(fileId) => retryOneMutation.mutate({ fileId })}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'failed' && (
+            <motion.div
+              key="failed"
+              role="tabpanel"
+              id="thumbnail-panel-failed"
+              aria-labelledby="thumbnail-tab-failed"
+              {...getPanelMotionProps(direction, shouldReduceMotion)}
+              className="w-full h-full overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] pr-0.5"
+            >
+              <ThumbnailHistoryPanel
+                history={failedJobs}
+                pendingFileId={pendingFileId}
+                deletingJobId={deletingJobId}
+                onRetry={(fileId) => regenerateOneMutation.mutate({ fileId })}
+                onDeleteJob={(jobId) => clearHistoryMutation.mutate({ jobId })}
+              />
             </motion.div>
           )}
 

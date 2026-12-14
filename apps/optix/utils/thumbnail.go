@@ -8,7 +8,9 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,14 +55,57 @@ func detectThumbnailFileType(fileName string) string {
 	}
 }
 
-func executeThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) (string, string, error) {
-	fileType := detectThumbnailFileType(job.FileName)
-	if r2 == nil {
-		return "", fileType, fmt.Errorf("R2 client is not initialized")
+func downloadFromURL(ctx context.Context, urlStr, destPath string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP GET failed with status %d", resp.StatusCode)
 	}
 
-	// 1. Clean object key and download file
-	objectKey := extractObjectKey(job.S3URL, r2.PublicBase)
+	out, err := os.Create(destPath)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+
+	_, err = io.Copy(out, resp.Body)
+	return err
+}
+
+func uploadToPresignedURL(ctx context.Context, urlStr, filePath, contentType string) error {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, urlStr, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", contentType)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP PUT failed with status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func executeThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) (string, string, error) {
+	fileType := detectThumbnailFileType(job.FileName)
+
 	tempDir, err := os.MkdirTemp("", "optix-thumbnail-")
 	if err != nil {
 		return "", fileType, fmt.Errorf("create temp directory: %w", err)
@@ -68,10 +113,20 @@ func executeThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) (strin
 	defer os.RemoveAll(tempDir)
 
 	localInputPath := filepath.Join(tempDir, job.FileName)
-	log.Printf("[ThumbnailWorker] Downloading R2 key %s to %s", objectKey, localInputPath)
-
-	if err := r2.DownloadFile(ctx, objectKey, localInputPath); err != nil {
-		return "", fileType, fmt.Errorf("download file from R2: %w", err)
+	if job.DownloadURL != "" {
+		log.Printf("[ThumbnailWorker] Downloading via presigned URL to %s", localInputPath)
+		if err := downloadFromURL(ctx, job.DownloadURL, localInputPath); err != nil {
+			return "", fileType, fmt.Errorf("download file via presigned URL: %w", err)
+		}
+	} else {
+		if r2 == nil {
+			return "", fileType, fmt.Errorf("R2 client is not initialized and no downloadUrl provided")
+		}
+		objectKey := extractObjectKey(job.S3URL, r2.PublicBase)
+		log.Printf("[ThumbnailWorker] Downloading R2 key %s to %s", objectKey, localInputPath)
+		if err := r2.DownloadFile(ctx, objectKey, localInputPath); err != nil {
+			return "", fileType, fmt.Errorf("download file from R2: %w", err)
+		}
 	}
 
 	// 2. Determine file type by extension and extract frame/thumbnail
@@ -103,7 +158,19 @@ func executeThumbnailJob(ctx context.Context, r2 *R2Client, job MediaJob) (strin
 		}
 	}
 
-	// 4. Upload to Cloudflare R2
+	// 4. Upload to Cloudflare R2 (via presigned PUT URL if provided, else direct R2)
+	if job.UploadURL != "" {
+		log.Printf("[ThumbnailWorker] Uploading WebP thumbnail via presigned PUT URL")
+		if err := uploadToPresignedURL(ctx, job.UploadURL, webpTempPath, "image/webp"); err != nil {
+			return "", fileType, fmt.Errorf("upload WebP thumbnail via presigned URL: %w", err)
+		}
+		return job.ThumbnailURL, fileType, nil
+	}
+
+	if r2 == nil {
+		return "", fileType, fmt.Errorf("R2 client is not initialized and no uploadUrl provided")
+	}
+
 	folderIDStr := job.FolderID
 	if folderIDStr == "" {
 		folderIDStr = "root"

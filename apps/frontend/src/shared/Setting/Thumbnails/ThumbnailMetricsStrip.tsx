@@ -1,4 +1,4 @@
-export type ThumbnailTabKey = 'missing' | 'queue' | 'history';
+export type ThumbnailTabKey = 'missing' | 'queue' | 'failed' | 'history';
 
 interface ThumbnailMetricsStripProps {
   generatedCount: number;

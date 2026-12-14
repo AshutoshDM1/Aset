@@ -12,3 +12,5 @@ dist
 .agents/*
 .claude
 .claude/*
+
+.env.production

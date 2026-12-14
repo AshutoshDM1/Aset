@@ -13,6 +13,7 @@ import { toggleStarManyHandler } from './mutate/toggleStarMany';
 import { toggleTrashManyHandler } from './mutate/toggleTrashMany';
 import { deleteManyPermanentlyHandler } from './mutate/deleteManyPermanently';
 import { regenerateThumbnailHandler } from './mutate/regenerateThumbnail';
+import { retryThumbnailHandler } from './mutate/retryThumbnail';
 import { regenerateAllMissingThumbnailsHandler } from './mutate/regenerateAllMissingThumbnails';
 import { clearThumbnailHistoryHandler } from './mutate/clearThumbnailHistory';
 
@@ -116,6 +117,10 @@ export const fileMutationRouter = router({
   regenerateThumbnail: protectedProcedure
     .input(z.object({ fileId: z.string().uuid() }))
     .mutation(regenerateThumbnailHandler),
+
+  retryThumbnail: protectedProcedure
+    .input(z.object({ fileId: z.string().uuid() }))
+    .mutation(retryThumbnailHandler),
 
   regenerateAllMissingThumbnails: protectedProcedure.mutation(
     regenerateAllMissingThumbnailsHandler,

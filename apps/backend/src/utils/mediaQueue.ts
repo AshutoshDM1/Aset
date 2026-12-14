@@ -8,6 +8,9 @@ export interface MediaJobPayload {
   fileName: string;
   ownerId: string;
   folderId: string | null;
+  downloadUrl?: string;
+  uploadUrl?: string;
+  thumbnailUrl?: string;
 }
 
 /**

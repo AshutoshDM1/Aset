@@ -1,5 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { db } from './db';
 import { enqueueThumbnailProcess } from './mediaQueue';
+import {
+  extractObjectKey,
+  presignGet,
+  presignPut,
+  resolveUserR2Config,
+  storageUrlForKey,
+} from './r2';
 
 export const VIDEO_THUMBNAIL_EXTENSIONS = [
   '.mp4',
@@ -108,12 +116,37 @@ export interface ThumbnailEnqueueTarget {
 export async function dispatchThumbnailProcess(
   file: ThumbnailEnqueueTarget,
 ): Promise<boolean> {
+  let downloadUrl: string | undefined;
+  let uploadUrl: string | undefined;
+  let thumbnailUrl: string | undefined;
+
+  try {
+    const { config: r2Config } = await resolveUserR2Config(file.ownerId);
+    const sourceKey = extractObjectKey(file.s3Url, r2Config);
+    const folderStr = file.folderId || 'root';
+    const thumbKey = `${file.ownerId}/${folderStr}/extracted/thumbnails/${randomUUID()}.webp`;
+
+    downloadUrl = await presignGet(sourceKey, file.name, r2Config);
+    uploadUrl = await presignPut(thumbKey, 'image/webp', r2Config);
+    thumbnailUrl = storageUrlForKey(thumbKey, r2Config);
+  } catch (err) {
+    console.error(
+      `[Thumbnail] Failed to prepare presigned URLs for ${file.id}:`,
+      err,
+    );
+    await recordThumbnailEnqueueFailure(file);
+    return false;
+  }
+
   const enqueued = await enqueueThumbnailProcess({
     fileId: file.id,
     s3Url: file.s3Url,
     fileName: file.name,
     ownerId: file.ownerId,
     folderId: file.folderId,
+    downloadUrl,
+    uploadUrl,
+    thumbnailUrl,
   });
 
   if (!enqueued) {

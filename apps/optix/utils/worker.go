@@ -22,11 +22,14 @@ import (
 )
 
 type MediaJob struct {
-	FileID   string `json:"fileId"`
-	S3URL    string `json:"s3Url"`
-	FileName string `json:"fileName"`
-	OwnerID  string `json:"ownerId"`
-	FolderID string `json:"folderId"`
+	FileID       string `json:"fileId"`
+	S3URL        string `json:"s3Url"`
+	FileName     string `json:"fileName"`
+	OwnerID      string `json:"ownerId"`
+	FolderID     string `json:"folderId"`
+	DownloadURL  string `json:"downloadUrl"`
+	UploadURL    string `json:"uploadUrl"`
+	ThumbnailURL string `json:"thumbnailUrl"`
 }
 
 type SubtitleTrack struct {

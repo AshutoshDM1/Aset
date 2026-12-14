@@ -20,6 +20,7 @@ export const getThumbnailQueueHandler = async ({
       createdAt: true,
       thumbnailStatus: true,
       thumbnailQueuedAt: true,
+      thumbnailRetryCount: true,
     },
   });
 
@@ -30,6 +31,7 @@ export const getThumbnailQueueHandler = async ({
     createdAt: file.createdAt,
     thumbnailStatus: file.thumbnailStatus,
     thumbnailQueuedAt: file.thumbnailQueuedAt,
+    thumbnailRetryCount: file.thumbnailRetryCount,
     fileType: getThumbnailFileType(file.name) ?? 'image',
   }));
 };
