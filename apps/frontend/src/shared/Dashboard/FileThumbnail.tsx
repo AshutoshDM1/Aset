@@ -1,33 +1,58 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import {
-  PdfFileIcon,
-  ImageFileIcon,
-  VideoFileIcon,
-  CodeFileIcon,
-  ZipFileIcon,
   AudioFileIcon,
+  CodeFileIcon,
   DefaultFileIcon,
+  ImageFileIcon,
+  PdfFileIcon,
+  VideoFileIcon,
+  ZipFileIcon,
+  type FileIconColor,
 } from '@/shared/Icons/Icons';
 
 type FileThumbnailProps = {
   name: string;
   thumbnailUrl?: string | null;
-  fallbackIcon: React.ComponentType<{ className?: string }>;
+  fallbackIcon?: React.ComponentType<{ className?: string }>;
   fallbackColorClass?: string;
   className?: string;
   outerSvg?: boolean;
   view?: 'list' | 'grid';
 };
 
+const TEXT_CODE_COLOR_MAP: Record<string, FileIconColor> = {
+  MD: 'blue',
+  MDX: 'blue',
+  DOC: 'blue',
+  DOCX: 'blue',
+  TXT: 'emerald',
+  LOG: 'emerald',
+  CSV: 'emerald',
+  XLS: 'emerald',
+  XLSX: 'emerald',
+  JSON: 'amber',
+  YAML: 'amber',
+  YML: 'amber',
+  TOML: 'amber',
+  XML: 'amber',
+  ENV: 'amber',
+  HTML: 'orange',
+  CSS: 'orange',
+  SCSS: 'orange',
+  JS: 'violet',
+  JSX: 'violet',
+  TS: 'violet',
+  TSX: 'violet',
+  PY: 'violet',
+  GO: 'violet',
+  RS: 'violet',
+};
+
 export default function FileThumbnail({
   name,
   thumbnailUrl,
-  fallbackIcon: FallbackIcon,
-  fallbackColorClass = 'text-muted-foreground',
   className,
-  outerSvg = false,
-  view = 'grid',
 }: FileThumbnailProps) {
   const [erroredUrl, setErroredUrl] = React.useState<string | null>(null);
   const errored = Boolean(thumbnailUrl && erroredUrl === thumbnailUrl);
@@ -50,85 +75,39 @@ export default function FileThumbnail({
     );
   }
 
-  // Fallback when thumbnail isn't available: render initials inside a premium color-matched badge
-  if (!ext || ext.length > 4) {
-    return (
-      <FallbackIcon className={cn('size-8', fallbackColorClass, className)} />
-    );
+  if (!ext) {
+    return <DefaultFileIcon className={className} label="FILE" />;
   }
 
-  if (['PDF'].includes(ext)) {
-    return (
-      <PdfFileIcon
-        className={className}
-        label={ext}
-        outerSvg={outerSvg}
-        view={view}
-      />
-    );
+  if (ext === 'PDF') {
+    return <PdfFileIcon className={className} label={ext} />;
   }
 
   if (['MP4', 'MKV', 'MOV', 'WEBM'].includes(ext)) {
-    return (
-      <VideoFileIcon
-        className={className}
-        label={ext}
-        outerSvg={outerSvg}
-        view={view}
-      />
-    );
+    return <VideoFileIcon className={className} label={ext} />;
   }
 
-  if (['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF'].includes(ext)) {
-    return (
-      <ImageFileIcon
-        className={className}
-        label={ext}
-        outerSvg={outerSvg}
-        view={view}
-      />
-    );
+  if (['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'SVG'].includes(ext)) {
+    return <ImageFileIcon className={className} label={ext} />;
   }
 
-  if (['TXT', 'MD', 'JSON', 'JS', 'TS', 'TSX', 'CSS', 'HTML'].includes(ext)) {
+  if (ext in TEXT_CODE_COLOR_MAP) {
     return (
       <CodeFileIcon
         className={className}
         label={ext}
-        outerSvg={outerSvg}
-        view={view}
+        color={TEXT_CODE_COLOR_MAP[ext]}
       />
     );
   }
 
   if (['ZIP', 'RAR', '7Z', 'TAR', 'GZ'].includes(ext)) {
-    return (
-      <ZipFileIcon
-        className={className}
-        label={ext}
-        outerSvg={outerSvg}
-        view={view}
-      />
-    );
+    return <ZipFileIcon className={className} label={ext} />;
   }
 
   if (['MP3', 'WAV', 'FLAC', 'OGG', 'M4A'].includes(ext)) {
-    return (
-      <AudioFileIcon
-        className={className}
-        label={ext}
-        outerSvg={outerSvg}
-        view={view}
-      />
-    );
+    return <AudioFileIcon className={className} label={ext} />;
   }
 
-  return (
-    <DefaultFileIcon
-      className={className}
-      label={ext}
-      outerSvg={outerSvg}
-      view={view}
-    />
-  );
+  return <DefaultFileIcon className={className} label={ext} />;
 }

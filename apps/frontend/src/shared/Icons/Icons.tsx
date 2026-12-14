@@ -1,334 +1,171 @@
-import * as React from 'react';
-import {
-  FileText,
-  Image as ImageIcon,
-  Video as VideoIcon,
-  FileCode,
-  FolderArchive,
-  Music,
-  File as FileIcon,
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+export type FileIconColor =
+  | 'red'
+  | 'blue'
+  | 'emerald'
+  | 'amber'
+  | 'violet'
+  | 'orange'
+  | 'indigo'
+  | 'cyan'
+  | 'pink'
+  | 'yellow'
+  | 'slate';
 
 export type FileIconProps = {
   className?: string;
   label?: string;
   outerSvg?: boolean;
   view?: 'list' | 'grid';
+  color?: FileIconColor;
 };
 
-type FileDocIconProps = {
-  className?: string;
-  label: string;
-  outerSvg?: boolean;
-  view?: 'list' | 'grid';
-  color:
-    | 'red'
-    | 'indigo'
-    | 'teal'
-    | 'amber'
-    | 'blue'
-    | 'emerald'
-    | 'gray'
-    | 'sky';
-  children?: React.ReactNode;
+interface ColorSpec {
+  fillClass: string;
+  inkClass: string;
+}
+
+const COLOR_PALETTE: Record<FileIconColor, ColorSpec> = {
+  red: { fillClass: 'fill-rose-400', inkClass: 'fill-rose-700' },
+  blue: { fillClass: 'fill-blue-400', inkClass: 'fill-blue-700' },
+  emerald: { fillClass: 'fill-emerald-400', inkClass: 'fill-emerald-700' },
+  amber: { fillClass: 'fill-amber-400', inkClass: 'fill-amber-700' },
+  violet: { fillClass: 'fill-violet-400', inkClass: 'fill-violet-700' },
+  orange: { fillClass: 'fill-orange-400', inkClass: 'fill-orange-700' },
+  indigo: { fillClass: 'fill-indigo-400', inkClass: 'fill-indigo-700' },
+  cyan: { fillClass: 'fill-cyan-400', inkClass: 'fill-cyan-700' },
+  pink: { fillClass: 'fill-pink-400', inkClass: 'fill-pink-700' },
+  yellow: { fillClass: 'fill-yellow-400', inkClass: 'fill-yellow-700' },
+  slate: { fillClass: 'fill-slate-400', inkClass: 'fill-slate-700' },
 };
 
 function FileDocIcon({
   className,
   label,
-  outerSvg = false,
-  view = 'grid',
-  color = 'gray',
-  children,
-}: FileDocIconProps) {
-  const colorMap = {
-    red: {
-      bg: 'fill-red-50/50',
-      stroke: 'stroke-red-300',
-      text: 'text-red-500',
-      fold: 'fill-red-200',
-      badgeBorder: 'border-red-200 text-red-500',
-    },
-    indigo: {
-      bg: 'fill-indigo-50/50',
-      stroke: 'stroke-indigo-300',
-      text: 'text-indigo-500',
-      fold: 'fill-indigo-200',
-      badgeBorder: 'border-indigo-200 text-indigo-500',
-    },
-    teal: {
-      bg: 'fill-teal-50/50',
-      stroke: 'stroke-teal-300',
-      text: 'text-teal-600',
-      fold: 'fill-teal-200',
-      badgeBorder: 'border-teal-200 text-teal-600',
-    },
-    amber: {
-      bg: 'fill-amber-50/50',
-      stroke: 'stroke-amber-300',
-      text: 'text-amber-600',
-      fold: 'fill-amber-200',
-      badgeBorder: 'border-amber-200 text-amber-600',
-    },
-    blue: {
-      bg: 'fill-blue-50/50',
-      stroke: 'stroke-blue-300',
-      text: 'text-blue-500',
-      fold: 'fill-blue-200',
-      badgeBorder: 'border-blue-200 text-blue-500',
-    },
-    emerald: {
-      bg: 'fill-emerald-50/50',
-      stroke: 'stroke-emerald-300',
-      text: 'text-emerald-600',
-      fold: 'fill-emerald-200',
-      badgeBorder: 'border-emerald-200 text-emerald-600',
-    },
-    sky: {
-      bg: 'fill-sky-100/50',
-      stroke: 'stroke-sky-300',
-      text: 'text-sky-500',
-      fold: 'fill-sky-200',
-      badgeBorder: 'border-sky-200 text-sky-500',
-    },
-    gray: {
-      bg: 'fill-gray-50/50',
-      stroke: 'stroke-gray-300',
-      text: 'text-gray-500',
-      fold: 'fill-gray-200',
-      badgeBorder: 'border-gray-200 text-gray-500',
-    },
-  };
-
-  const theme = colorMap[color];
-
-  if (!outerSvg) {
-    return (
-      <div
-        className={cn(
-          'select-none flex items-center justify-center flex-col gap-0',
-          theme.text,
-          className,
-        )}
-      >
-        {children}
-        {/* Badge pill */}
-        <div
-          className={cn(
-            'px-2.5 text-[10px]',
-            view === 'list' ? 'text-[8px]' : 'text-[10px]',
-            theme.badgeBorder,
-          )}
-        >
-          {label}
-        </div>
-      </div>
-    );
-  }
+  color = 'slate',
+}: {
+  className?: string;
+  label: string;
+  color?: FileIconColor;
+}) {
+  const palette = COLOR_PALETTE[color];
+  const badgeLabel = label.slice(0, 4).toUpperCase();
+  const fontSize =
+    badgeLabel.length >= 4 ? 7.2 : badgeLabel.length === 3 ? 8.2 : 9;
 
   return (
-    <div
-      className={cn(
-        'relative w-full h-full aspect-72/90 select-none flex items-center justify-center rounded-xl transition-all duration-200',
-        className,
-      )}
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-full select-none shrink-0', className)}
     >
-      {/* Page outline SVG */}
-      <svg
-        viewBox="0 0 72 90"
-        className="absolute inset-0 w-full h-full"
-        fill="none"
-      >
-        {/* Page body background */}
-        <path
-          d="M8 2h40l16 16v62c0 4.4-3.6 8-8 8H16c-4.4 0-8-3.6-8-8V2z"
-          className={theme.bg}
-        />
-        {/* Page body border */}
-        <path
-          d="M8 2h40l16 16v62c0 4.4-3.6 8-8 8H16c-4.4 0-8-3.6-8-8V2z"
-          className={theme.stroke}
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-        {/* Top-right corner fold flap */}
-        <path
-          d="M48 2v16h16L48 2z"
-          className={cn(theme.fold, theme.stroke)}
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
+      {/* Flat colorful folded document silhouette */}
+      <path
+        d="M17 8h23l12 12v31a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5z"
+        className={palette.fillClass}
+      />
 
-      {/* Central Content */}
-      <div
-        className={cn(
-          'absolute inset-0 flex flex-col items-center justify-between p-2 pt-6 pb-3.5',
-          theme.text,
-        )}
-      >
-        <div className="flex-1 flex items-center justify-center w-full">
-          {children}
-        </div>
+      {/* Top-right folded corner */}
+      <path d="M40 8v9a3 3 0 0 0 3 3h9L40 8z" className="fill-white/40" />
 
-        {/* Badge pill */}
-        <div
-          className={cn(
-            'px-2.5 py-0.5 rounded-md text-[10px] uppercase text-center min-w-10 select-none leading-none border bg-white shadow-xs',
-            theme.badgeBorder,
-          )}
-        >
-          {label}
-        </div>
-      </div>
-    </div>
+      {/* Minimal document content hints */}
+      <rect
+        x="18"
+        y="19"
+        width="14"
+        height="2.8"
+        rx="1.4"
+        className="fill-white/65"
+      />
+      <rect
+        x="18"
+        y="24.5"
+        width="10"
+        height="2.8"
+        rx="1.4"
+        className="fill-white/45"
+      />
+
+      {/* Crisp extension badge pill */}
+      <rect
+        x="16"
+        y="35"
+        width="32"
+        height="14"
+        rx="4"
+        className="fill-white/95"
+      />
+      <text
+        x="32"
+        y="42.4"
+        textAnchor="middle"
+        dominantBaseline="central"
+        className={palette.inkClass}
+        fontSize={fontSize}
+        fontWeight="400"
+        letterSpacing="0.03em"
+        fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+      >
+        {badgeLabel}
+      </text>
+    </svg>
   );
 }
 
 export function PdfFileIcon({
   className,
   label = 'PDF',
-  outerSvg = true,
-  view = 'grid',
+  color = 'red',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="red"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <FileText
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function ImageFileIcon({
   className,
   label = 'PNG',
-  outerSvg = true,
-  view = 'grid',
+  color = 'cyan',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="blue"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <ImageIcon
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function VideoFileIcon({
   className,
-  label = 'MKV',
-  outerSvg = true,
-  view = 'grid',
+  label = 'MP4',
+  color = 'indigo',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="indigo"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <VideoIcon
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function CodeFileIcon({
   className,
   label = 'CODE',
-  outerSvg = true,
-  view = 'grid',
+  color = 'violet',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="amber"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <FileCode
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function ZipFileIcon({
   className,
   label = 'ZIP',
-  outerSvg = true,
-  view = 'grid',
+  color = 'yellow',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="blue"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <FolderArchive
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function AudioFileIcon({
   className,
   label = 'MP3',
-  outerSvg = true,
-  view = 'grid',
+  color = 'pink',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="emerald"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <Music
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }
 
 export function DefaultFileIcon({
   className,
   label = 'FILE',
-  outerSvg = true,
-  view = 'grid',
+  color = 'slate',
 }: FileIconProps) {
-  return (
-    <FileDocIcon
-      color="gray"
-      label={label}
-      outerSvg={outerSvg}
-      view={view}
-      className={className}
-    >
-      <FileIcon
-        className={cn('stroke-1', view === 'list' ? 'size-5' : 'size-8')}
-      />
-    </FileDocIcon>
-  );
+  return <FileDocIcon color={color} label={label} className={className} />;
 }

@@ -1,8 +1,11 @@
+import { AlertCircle, CheckCircle2, FileIcon, X, XCircle } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
-import { useUploadStore, cancelFileUpload } from './uploadStore';
 import { Progress } from '@/components/ui/progress';
+import FileThumbnail from '@/shared/Dashboard/FileThumbnail';
 import { cn } from '@/lib/utils';
-import { FileIcon, CheckCircle2, AlertCircle, XCircle, X } from 'lucide-react';
+import { UPLOAD_MOTION_TOKENS } from './uploadMotion';
+import { cancelFileUpload, useUploadStore } from './uploadStore';
 
 export default function UploadProgressStage() {
   const { files, persistStructure } = useUploadStore();
@@ -12,18 +15,26 @@ export default function UploadProgressStage() {
   const cancelledCount = files.filter((f) => f.status === 'cancelled').length;
   const completedCount = successCount + errorCount + cancelledCount;
 
+  const overallProgress =
+    files.length > 0
+      ? Math.round(files.reduce((acc, f) => acc + f.progress, 0) / files.length)
+      : 0;
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-300">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted-foreground">
-          Processing Upload Queue
-        </span>
-        <span className="text-xs font-bold text-foreground">
-          {completedCount} / {files.length} Completed
-        </span>
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-muted-foreground">
+            Processing Upload Queue
+          </span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {completedCount} / {files.length} Completed
+          </span>
+        </div>
+        <Progress value={overallProgress} className="h-1.5" />
       </div>
 
-      <div className="space-y-3.5 max-h-[300px] overflow-y-auto custom-scrollbar pr-1">
+      <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] pr-0.5">
         {files.map((file) => {
           const isPending = file.status === 'idle';
           const isActive = file.status === 'uploading';
@@ -40,29 +51,29 @@ export default function UploadProgressStage() {
               : '';
 
           return (
-            <div
+            <motion.div
               key={file.id}
+              layout="position"
+              transition={UPLOAD_MOTION_TOKENS.springReflow}
               className={cn(
-                'border rounded-xl p-3.5 transition-all duration-300',
-                isSuccess && 'border-green-500/20 bg-green-500/5',
-                isError && 'border-red-500/20 bg-red-500/5',
-                isCancelled && 'border-muted bg-muted/40 opacity-70',
-                isActive && 'border-primary/20 bg-primary/5',
+                'border rounded-xl px-3.5 py-2.5 transition-colors',
+                isSuccess && 'border-emerald-500/25 bg-emerald-500/5',
+                isError && 'border-destructive/25 bg-destructive/5',
+                isCancelled && 'border-border/60 bg-muted/30 opacity-70',
+                isActive && 'border-primary/25 bg-primary/5',
+                isPending && 'border-border/60 bg-background',
               )}
             >
-              <div className="flex items-center justify-between gap-4 text-xs font-semibold mb-1.5">
-                <div className="flex items-center gap-2 truncate">
-                  <FileIcon
-                    className={cn(
-                      'size-4 shrink-0',
-                      isSuccess && 'text-green-500',
-                      isError && 'text-red-500',
-                      isCancelled && 'text-muted-foreground',
-                      isActive && 'text-primary animate-pulse',
-                      isPending && 'text-muted-foreground',
-                    )}
-                  />
-                  <div className="flex flex-col truncate">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="size-6 shrink-0 flex items-center justify-center">
+                    <FileThumbnail
+                      name={file.name}
+                      fallbackIcon={FileIcon}
+                      fallbackColorClass="text-muted-foreground"
+                    />
+                  </div>
+                  <div className="flex flex-col min-w-0">
                     <span
                       className={cn(
                         'truncate font-medium',
@@ -70,11 +81,12 @@ export default function UploadProgressStage() {
                           ? 'text-muted-foreground line-through'
                           : 'text-foreground',
                       )}
+                      title={file.name}
                     >
                       {file.name}
                     </span>
                     {persistStructure && dirPath && (
-                      <span className="text-[9px] text-muted-foreground truncate font-mono mt-0.5">
+                      <span className="text-[10px] text-muted-foreground truncate font-mono mt-0.5">
                         {dirPath}
                       </span>
                     )}
@@ -82,27 +94,31 @@ export default function UploadProgressStage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {isSuccess && (
-                    <CheckCircle2 className="size-4 text-green-500" />
+                    <CheckCircle2 className="size-4 text-emerald-500" />
                   )}
-                  {isError && <AlertCircle className="size-4 text-red-500" />}
+                  {isError && (
+                    <AlertCircle className="size-4 text-destructive" />
+                  )}
                   {isCancelled && (
                     <XCircle className="size-4 text-muted-foreground" />
                   )}
                   {isActive && (
-                    <span className="font-mono text-primary mr-1 text-xs">
+                    <span className="font-mono text-primary text-xs font-medium tabular-nums">
                       {file.progress}%
                     </span>
                   )}
                   {isPending && (
-                    <span className="text-[10px] text-muted-foreground mr-1">
+                    <span className="text-[11px] text-muted-foreground">
                       Waiting
                     </span>
                   )}
                   {(isActive || isPending) && (
                     <Button
+                      type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-6 text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 rounded-md cursor-pointer shrink-0"
+                      aria-label={`Cancel upload for ${file.name}`}
+                      className="size-6 text-muted-foreground/70 hover:text-destructive hover:bg-destructive/10 rounded-md cursor-pointer shrink-0"
                       onClick={() => cancelFileUpload(file.id)}
                       title="Cancel file upload"
                     >
@@ -112,30 +128,28 @@ export default function UploadProgressStage() {
                 </div>
               </div>
 
-              {/* Progress bar */}
               {(isActive || isSuccess) && (
                 <Progress
                   value={file.progress}
                   className={cn(
-                    'h-1.5',
+                    'h-1.5 mt-2',
                     isSuccess &&
-                      '*:data-[slot=progress-indicator]:bg-green-500',
+                      '*:data-[slot=progress-indicator]:bg-emerald-500',
                   )}
                 />
               )}
 
-              {/* Error/Cancel details */}
               {isError && file.errorMsg && (
-                <span className="text-[10px] text-red-500 mt-1 block">
+                <span className="text-[11px] text-destructive mt-1.5 block">
                   {file.errorMsg}
                 </span>
               )}
               {isCancelled && (
-                <span className="text-[10px] text-muted-foreground mt-1 block">
+                <span className="text-[11px] text-muted-foreground mt-1.5 block">
                   Cancelled
                 </span>
               )}
-            </div>
+            </motion.div>
           );
         })}
       </div>

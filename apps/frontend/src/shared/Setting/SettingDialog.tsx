@@ -11,9 +11,9 @@ import { SettingSidebar } from './SettingSidebar';
 import { StorageOverview } from './Storage/StorageOverview';
 import { StoragePlans } from './Storage/StoragePlans';
 import { DeveloperSettings } from './Developer/DeveloperSettings';
-import { VideoDecodingSettings } from './VideoDecodingSettings';
-import { ThumbnailSettings } from './ThumbnailSettings';
-import { ProfileSettings } from './ProfileSettings';
+import { VideoDecodingSettings } from './VideoDecoding/VideoDecodingSettings';
+import { ThumbnailSettings } from './Thumbnails/ThumbnailSettings';
+import { ProfileSettings } from './Profile/ProfileSettings';
 
 function RightPanel() {
   const { activeTab, storageView } = useSettingStore();
@@ -52,7 +52,7 @@ export function SettingDialog() {
       }}
     >
       <DialogContent
-        className="p-0 overflow-hidden flex flex-col rounded-2xl border border-border/60 bg-background shadow-2xl w-[calc(100vw-2rem)] sm:max-w-5xl max-h-[90vh] sm:max-h-[85vh]"
+        className="p-0 overflow-hidden flex flex-col rounded-2xl border border-border/60 bg-background shadow-2xl w-[calc(100vw-2rem)] sm:max-w-5xl h-[min(88dvh,640px)] sm:h-[min(85vh,600px)] max-h-[90vh] sm:max-h-[85vh]"
         showCloseButton={false}
       >
         {/* Title bar */}
@@ -70,7 +70,7 @@ export function SettingDialog() {
         {/* Body: stacked on mobile, side-by-side on sm+ */}
         <div className="flex flex-col sm:flex-row flex-1 overflow-hidden min-h-0">
           <SettingSidebar />
-          <div className="flex-1 min-w-0 min-h-0 overflow-hidden p-4 sm:p-6">
+          <div className="flex-1 min-w-0 min-h-0 overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] p-4 sm:p-6">
             <RightPanel />
           </div>
         </div>
