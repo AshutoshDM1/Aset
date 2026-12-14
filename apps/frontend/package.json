@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@clerk/react": "^6.1.4",
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/figtree": "^5.2.10",
     "@gsap/react": "^2.1.2",
     "@hugeicons/core-free-icons": "^4.1.1",
@@ -39,6 +40,7 @@
     "react-resizable-panels": "^4.8.0",
     "react-router": "^7.13.2",
     "recharts": "3.8.0",
+    "reicon-react": "^1.2.7",
     "shadcn": "^4.1.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0",

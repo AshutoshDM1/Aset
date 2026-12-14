@@ -120,6 +120,8 @@ export function FileList({ mode = 'recent' }: FileListProps) {
               createdAt={file.createdAt}
               sizeMb={file.sizeMb}
               thumbnailUrl={file.thumbnailUrl}
+              hasThumbnail={file.hasThumbnail}
+              thumbnailStatus={file.thumbnailStatus}
               allImages={imageFiles}
             />
           ) : isPdfFileName(file.name) ? (
@@ -133,6 +135,8 @@ export function FileList({ mode = 'recent' }: FileListProps) {
               createdAt={file.createdAt}
               sizeMb={file.sizeMb}
               thumbnailUrl={file.thumbnailUrl}
+              hasThumbnail={file.hasThumbnail}
+              thumbnailStatus={file.thumbnailStatus}
               allPdfs={pdfFiles}
             />
           ) : isVideoFileName(file.name) ? (
@@ -147,6 +151,8 @@ export function FileList({ mode = 'recent' }: FileListProps) {
               sizeMb={file.sizeMb}
               processingStatus={file.processingStatus}
               thumbnailUrl={file.thumbnailUrl}
+              hasThumbnail={file.hasThumbnail}
+              thumbnailStatus={file.thumbnailStatus}
               allVideos={videoFiles}
             />
           ) : isTextCodeFileName(file.name) ? (
@@ -160,6 +166,8 @@ export function FileList({ mode = 'recent' }: FileListProps) {
               createdAt={file.createdAt}
               sizeMb={file.sizeMb}
               thumbnailUrl={file.thumbnailUrl}
+              hasThumbnail={file.hasThumbnail}
+              thumbnailStatus={file.thumbnailStatus}
             />
           ) : (
             <OtherFileTile
@@ -172,6 +180,8 @@ export function FileList({ mode = 'recent' }: FileListProps) {
               createdAt={file.createdAt}
               sizeMb={file.sizeMb}
               thumbnailUrl={file.thumbnailUrl}
+              hasThumbnail={file.hasThumbnail}
+              thumbnailStatus={file.thumbnailStatus}
             />
           )}
         </li>

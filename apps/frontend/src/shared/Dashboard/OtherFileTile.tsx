@@ -21,6 +21,8 @@ interface OtherFileTileProps {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 }
 
 export function OtherFileTile({
@@ -33,6 +35,8 @@ export function OtherFileTile({
   createdAt,
   sizeMb,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
 }: OtherFileTileProps) {
   return (
     <div className="group relative">
@@ -44,6 +48,8 @@ export function OtherFileTile({
         trashed={trashed}
         url={url}
         thumbnailUrl={thumbnailUrl}
+        hasThumbnail={hasThumbnail}
+        thumbnailStatus={thumbnailStatus}
         onRefetch={onRefetch}
         sizeMb={sizeMb}
         createdAt={createdAt}

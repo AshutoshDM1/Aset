@@ -1,6 +1,11 @@
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../../../context';
-import { extractObjectKey, presignGet } from '../../../utils/r2';
+import {
+  extractObjectKey,
+  presignGet,
+  resolveUserR2Config,
+  getDefaultR2Config,
+} from '../../../utils/r2';
 
 export interface GetDownloadUrlInput {
   id: string;
@@ -60,8 +65,11 @@ export const getDownloadUrlHandler = async ({
     });
   }
 
-  const objectKey = extractObjectKey(file.s3Url);
-  const downloadUrl = await presignGet(objectKey, file.name);
+  const r2Config = file.isCustomR2
+    ? (await resolveUserR2Config(file.ownerId)).config
+    : getDefaultR2Config();
+  const objectKey = extractObjectKey(file.s3Url, r2Config);
+  const downloadUrl = await presignGet(objectKey, file.name, r2Config);
 
   await ctx.db.fileDownload.create({
     data: {

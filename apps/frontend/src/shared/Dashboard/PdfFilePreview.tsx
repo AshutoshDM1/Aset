@@ -22,6 +22,8 @@ type SiblingPdf = {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type PdfFilePreviewProps = {
@@ -34,6 +36,8 @@ type PdfFilePreviewProps = {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   allPdfs?: SiblingPdf[];
 };
 
@@ -47,6 +51,8 @@ const PdfFilePreview = ({
   createdAt,
   sizeMb,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   allPdfs,
 }: PdfFilePreviewProps) => {
   const [open, setOpen] = useState(false);
@@ -106,6 +112,8 @@ const PdfFilePreview = ({
           trashed={trashed}
           url={url}
           thumbnailUrl={thumbnailUrl}
+          hasThumbnail={hasThumbnail}
+          thumbnailStatus={thumbnailStatus}
           onRefetch={onRefetch}
           sizeMb={sizeMb}
           createdAt={createdAt}

@@ -1,16 +1,12 @@
 import { db } from '../utils/db';
 
 async function main() {
-  console.log(
-    'Resetting all users to the Free 5 GB plan and setting hasUsedTrial to false...',
-  );
+  console.log('Resetting all users to the Free plan...');
 
   const result = await db.userStorage.updateMany({
     data: {
       plan: 'free',
-      totalStorage: 5 * 1024, // 5 GB in MB (5120 MB)
-      trialExpiresAt: null,
-      hasUsedTrial: false,
+      totalStorage: 1024, // 1 GB in MB
     },
   });
 

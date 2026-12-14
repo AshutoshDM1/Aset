@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "animate-ui": {
+      "commit": "6659948381592860f8ae780e4cc009b0df6424f2",
+      "computedHash": "0a5d17ea7209dd83426eb09cbac0b4b3d2e82395a2eb2d5b30564193066d006e",
+      "skillPath": "skills/animate-ui/SKILL.md",
+      "source": "imskyleen/animate-ui",
+      "sourceType": "github"
+    },
+    "anti-slop-ui": {
+      "commit": "828a28b1a0ad8d799dd39282bfa3c1013880944d",
+      "computedHash": "37117c10db6dc030551269cc778cc99e77aa049147a5ab26c69f0c8bfbecdbe0",
+      "skillPath": "skills/anti-slop-ui/SKILL.md",
+      "source": "Surajmaurya1/anti-slop-ui",
+      "sourceType": "github"
+    },
+    "stageshow": {
+      "commit": "299140fafd08df55a9c234e610c3f64af3f45531",
+      "computedHash": "faaf72b41c206b98da5788093eb07fcdceb80dee90b5dc6dd921048196279474",
+      "skillPath": "stageshow/SKILL.md",
+      "source": "benjitaylor/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

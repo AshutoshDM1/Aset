@@ -5,6 +5,7 @@ import {
   presignPut,
   storageUrlForKey,
   resolvePublicFileUrl,
+  resolveUserR2Config,
 } from '../../../utils/r2';
 
 import { isUploadSizeAllowed } from '../../../config/maxSizeConfig';
@@ -75,19 +76,28 @@ export const presignUploadHandler = async ({
     });
   }
 
-  const { allowed, maxSize } = isUploadSizeAllowed(storage.plan, input.sizeMb);
-  if (!allowed) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `File size (${input.sizeMb.toFixed(1)} MB) exceeds the maximum upload limit of ${maxSize} MB for your ${storage.plan} plan.`,
-    });
-  }
+  const { config: r2Config, isCustom: isCustomR2 } = await resolveUserR2Config(
+    ctx.auth.userId,
+  );
 
-  if (storage.usedStorage + input.sizeMb > storage.totalStorage) {
-    throw new TRPCError({
-      code: 'FORBIDDEN',
-      message: 'Not enough storage available',
-    });
+  if (!isCustomR2) {
+    const { allowed, maxSize } = isUploadSizeAllowed(
+      storage.plan,
+      input.sizeMb,
+    );
+    if (!allowed) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `File size (${input.sizeMb.toFixed(1)} MB) exceeds the maximum upload limit of ${maxSize} MB for your ${storage.plan} plan.`,
+      });
+    }
+
+    if (storage.usedStorage + input.sizeMb > storage.totalStorage) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'Not enough storage available',
+      });
+    }
   }
   const contentType = input.contentType?.trim() || 'application/octet-stream';
   const objectKey = buildObjectKey(
@@ -96,18 +106,20 @@ export const presignUploadHandler = async ({
     input.fileName,
   );
   try {
-    const uploadUrl = await presignPut(objectKey, contentType);
-    const stored = storageUrlForKey(objectKey);
+    const uploadUrl = await presignPut(objectKey, contentType, r2Config);
+    const stored = storageUrlForKey(objectKey, r2Config);
     return {
       uploadUrl,
       objectKey,
       contentType,
-      url: resolvePublicFileUrl(stored),
+      url: resolvePublicFileUrl(stored, r2Config),
     };
   } catch {
     throw new TRPCError({
       code: 'INTERNAL_SERVER_ERROR',
-      message: 'Could not prepare upload (check R2 env vars)',
+      message: isCustomR2
+        ? 'Could not prepare upload with your custom R2 configuration'
+        : 'Could not prepare upload (check R2 env vars)',
     });
   }
 };

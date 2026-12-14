@@ -1,36 +1,6 @@
-import 'dotenv/config';
-import Redis from 'ioredis';
+import { getRedisClient } from './redis';
 
-// Lazy-initialized Redis client
-let redisClient: Redis | null = null;
-
-export function getRedisClient(): Redis {
-  if (!redisClient) {
-    // Read URL inside the function — not at module load time.
-    // This ensures dotenv has already populated process.env before we use it.
-    const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
-
-    // ioredis needs an explicit `tls` option for rediss:// (TLS) connections.
-    const redisTls = redisUrl.startsWith('rediss://')
-      ? { rejectUnauthorized: false }
-      : undefined;
-
-    redisClient = new Redis(redisUrl, {
-      maxRetriesPerRequest: null, // required for queue patterns (BLPop-style)
-      tls: redisTls,
-    });
-    redisClient.on('error', (err) => {
-      console.error('[Redis] Connection error:', err);
-    });
-    redisClient.on('connect', () => {
-      console.log(
-        '[Redis] Connected successfully to:',
-        redisUrl.replace(/:([^@]+)@/, ':***@'),
-      );
-    });
-  }
-  return redisClient;
-}
+export { getRedisClient };
 
 export interface MediaJobPayload {
   fileId: string;
@@ -62,7 +32,9 @@ export async function enqueueMediaProcess(payload: MediaJobPayload) {
 /**
  * Enqueues a thumbnail processing task to the Redis task list.
  */
-export async function enqueueThumbnailProcess(payload: MediaJobPayload) {
+export async function enqueueThumbnailProcess(
+  payload: MediaJobPayload,
+): Promise<boolean> {
   try {
     const client = getRedisClient();
     const queueKey = 'aset:thumbnail_tasks';
@@ -73,7 +45,9 @@ export async function enqueueThumbnailProcess(payload: MediaJobPayload) {
     console.log(
       `[MediaQueue] Enqueued thumbnail process job for file ${payload.fileId}`,
     );
+    return true;
   } catch (err) {
     console.error('[MediaQueue] Failed to enqueue thumbnail job:', err);
+    return false;
   }
 }

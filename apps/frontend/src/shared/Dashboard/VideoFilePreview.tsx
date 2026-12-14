@@ -23,6 +23,8 @@ type SiblingVideo = {
   sizeMb?: number;
   processingStatus?: string | null;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type VideoFilePreviewProps = {
@@ -36,6 +38,8 @@ type VideoFilePreviewProps = {
   sizeMb?: number;
   processingStatus?: string | null;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   allVideos?: SiblingVideo[];
 };
 
@@ -50,6 +54,8 @@ const VideoFilePreview = ({
   sizeMb,
   processingStatus,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   allVideos,
 }: VideoFilePreviewProps) => {
   const [open, setOpen] = useState(false);
@@ -112,6 +118,8 @@ const VideoFilePreview = ({
           trashed={trashed}
           url={url}
           thumbnailUrl={thumbnailUrl}
+          hasThumbnail={hasThumbnail}
+          thumbnailStatus={thumbnailStatus}
           onRefetch={onRefetch}
           sizeMb={sizeMb}
           createdAt={createdAt}

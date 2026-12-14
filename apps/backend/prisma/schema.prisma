@@ -19,6 +19,7 @@ model User {
   folders       Folder[]
   files         File[]
   storage       UserStorage?
+  r2Config      UserR2Config?
   notifications Notification[]
   apiKeys       ApiKey[]
 }
@@ -29,9 +30,7 @@ model UserStorage {
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   totalStorage   Float     @default(0) // stored in MB
   usedStorage    Float     @default(0) // stored in MB
-  plan           String    @default("free") // "free", "trial", "pro", "business"
-  trialExpiresAt DateTime?
-  hasUsedTrial   Boolean   @default(false)
+  plan           String    @default("free") // "free", "pro", "business"
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -94,9 +93,13 @@ model File {
 
   starred Boolean @default(false)
   trashed Boolean @default(false)
+  isCustomR2 Boolean @default(false)
   processingStatus String? // "processing", "completed", "failed" or null if not a video
   decodingEnabled Boolean @default(true)
   thumbnailUrl String?
+  hasThumbnail Boolean @default(false)
+  thumbnailStatus String? // "queued", "processing", "completed", "failed" or null
+  thumbnailQueuedAt DateTime?
 
   downloads FileDownload[]
   subtitles SubtitleTrack[]
@@ -194,4 +197,35 @@ model DecodingJob {
   @@index([ownerId])
 }
 
+model ThumbnailJob {
+  id           String   @id @default(uuid())
+  fileId       String
+  fileName     String
+  fileSizeMb   Float
+  fileType     String   // "image" | "video" | "pdf"
+  status       String   // "completed" | "failed"
+  errorMessage String?
+  durationMs   Int      @default(0)
+  startedAt    DateTime @default(now())
+  completedAt  DateTime @default(now())
+  ownerId      String
 
+  @@index([ownerId, completedAt])
+}
+
+
+model UserR2Config {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled         Boolean  @default(true)
+  endpoint        String
+  bucket          String
+  accessKeyId     String
+  secretAccessKey String
+  publicBaseUrl   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+}

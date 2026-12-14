@@ -2,33 +2,99 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatFileSize } from '@/utils/file/file-utils';
 import { format } from 'date-fns';
 import {
-  Calendar,
-  HardDrive,
   Star,
-  Trash2,
   FileIcon as LucideFileIcon,
   FolderIcon,
   ExternalLink,
   Copy,
   Check,
-  Tag,
-  Eye,
   Loader2,
-  Image as ImageIcon,
+  RefreshCw,
+  X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { trpc } from '@/utils/trpc';
-import { useQueryClient, useMutation } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
+import {
+  isImageFileName,
+  isPdfFileName,
+  isVideoFileName,
+} from '@/utils/file/file-utils';
 import FileThumbnail from './FileThumbnail';
+
+interface CopyableDetailFieldProps {
+  label: string;
+  value: string;
+  copied: boolean;
+  onCopy: () => void;
+  copyTitle: string;
+  openHref?: string;
+  openTitle?: string;
+}
+
+function CopyableDetailField({
+  label,
+  value,
+  copied,
+  onCopy,
+  copyTitle,
+  openHref,
+  openTitle,
+}: CopyableDetailFieldProps) {
+  return (
+    <div className="space-y-1.5">
+      <span className="text-[11px] font-medium text-muted-foreground block">
+        {label}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <code className="flex-1 min-w-0 truncate rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs font-mono text-foreground/90 select-all">
+          {value}
+        </code>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-7 shrink-0 rounded-lg border-border/60 cursor-pointer"
+          onClick={onCopy}
+          title={copyTitle}
+          aria-label={copyTitle}
+        >
+          {copied ? (
+            <Check className="size-3.5 text-emerald-500" />
+          ) : (
+            <Copy className="size-3.5 text-muted-foreground" />
+          )}
+        </Button>
+        {openHref && (
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-7 shrink-0 rounded-lg border-border/60 cursor-pointer"
+            asChild
+            title={openTitle}
+          >
+            <a
+              href={openHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={openTitle}
+            >
+              <ExternalLink className="size-3.5 text-muted-foreground" />
+            </a>
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface DetailsDialogProps {
   open: boolean;
@@ -42,6 +108,8 @@ interface DetailsDialogProps {
   trashed?: boolean;
   url?: string;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   onRefetch?: () => void;
   processingStatus?: string | null;
 }
@@ -58,6 +126,8 @@ export function DetailsDialog({
   trashed = false,
   url,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   onRefetch,
   processingStatus,
 }: DetailsDialogProps) {
@@ -65,6 +135,92 @@ export function DetailsDialog({
   const [copiedId, setCopiedId] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedThumbnail, setCopiedThumbnail] = useState(false);
+
+  const { data: thumbnailInfo, refetch: refetchThumbnailInfo } = useQuery({
+    ...trpc.file.getThumbnailStatus.queryOptions({ fileId: id }),
+    enabled: open && type === 'file' && Boolean(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.thumbnailStatus;
+      return status === 'queued' || status === 'processing' ? 2500 : false;
+    },
+  });
+
+  const effectiveHasThumbnail =
+    thumbnailInfo?.hasThumbnail ?? hasThumbnail ?? Boolean(thumbnailUrl);
+  const effectiveThumbnailStatus =
+    thumbnailInfo?.thumbnailStatus ?? thumbnailStatus ?? null;
+  const effectiveThumbnailUrl =
+    thumbnailInfo?.thumbnailUrl ?? thumbnailUrl ?? null;
+  const isThumbnailSupported =
+    thumbnailInfo?.isSupported ??
+    (isImageFileName(name) || isVideoFileName(name) || isPdfFileName(name));
+  const isFileOwner = thumbnailInfo?.isOwner ?? true;
+
+  const prevStatusRef = useRef<{ id: string; status: string | null }>({
+    id,
+    status: effectiveThumbnailStatus,
+  });
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    if (
+      open &&
+      type === 'file' &&
+      prev.id === id &&
+      (prev.status === 'queued' || prev.status === 'processing') &&
+      (effectiveThumbnailStatus === 'completed' ||
+        effectiveThumbnailStatus === 'failed')
+    ) {
+      void queryClient.invalidateQueries(trpc.file.listByFolder.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getRecent.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getStarred.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getTrash.queryFilter());
+      void queryClient.invalidateQueries(
+        trpc.file.getMissingThumbnails.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailQueue.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailStats.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailHistory.queryFilter(),
+      );
+      onRefetch?.();
+    }
+    prevStatusRef.current = { id, status: effectiveThumbnailStatus };
+  }, [id, effectiveThumbnailStatus, open, type, queryClient, onRefetch]);
+
+  const regenerateThumbnailMutation = useMutation({
+    ...trpc.file.regenerateThumbnail.mutationOptions(),
+    onSuccess: (res) => {
+      toast.success(
+        res.alreadyQueued
+          ? 'Thumbnail is already in the generation queue'
+          : 'Thumbnail generation queued',
+      );
+      void refetchThumbnailInfo();
+      void queryClient.invalidateQueries(
+        trpc.file.getMissingThumbnails.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailQueue.queryFilter(),
+      );
+      void queryClient.invalidateQueries(
+        trpc.file.getThumbnailStats.queryFilter(),
+      );
+      void queryClient.invalidateQueries(trpc.file.listByFolder.queryFilter());
+      void queryClient.invalidateQueries(trpc.file.getRecent.queryFilter());
+      onRefetch?.();
+    },
+    onError: (err) => {
+      toast.error(err.message || 'Could not queue thumbnail regeneration');
+    },
+  });
+
+  const isThumbnailActive =
+    effectiveThumbnailStatus === 'queued' ||
+    effectiveThumbnailStatus === 'processing';
 
   const folderStarMutation = useMutation({
     ...trpc.folder.toggleStar.mutationOptions(),
@@ -137,164 +293,221 @@ export function DetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[min(100vw-2rem,32rem)] max-h-[calc(100dvh-2rem)] flex flex-col gap-5 overflow-hidden p-6">
-        <DialogHeader className="shrink-0 pr-12">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold truncate">
-            {type === 'folder' ? (
-              <FolderIcon className="size-5 text-amber-500 fill-current shrink-0" />
-            ) : (
-              <LucideFileIcon className="size-5 text-primary shrink-0" />
+      <DialogContent
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+        className="p-0 overflow-hidden flex flex-col gap-0 rounded-2xl border border-border/60 bg-background shadow-2xl w-[calc(100vw-2rem)] sm:max-w-[460px] max-h-[calc(100dvh-2rem)]"
+        showCloseButton={false}
+      >
+        {/* Identity Header */}
+        <div className="px-5 py-4 border-b border-border/50 flex items-center gap-3.5 shrink-0">
+          <div
+            className={cn(
+              'size-12 flex items-center justify-center rounded-xl shrink-0 select-none pointer-events-none',
+              type === 'file' && effectiveThumbnailUrl
+                ? 'overflow-hidden bg-muted/40 border border-border/60'
+                : type === 'folder'
+                  ? 'bg-amber-500/10 border border-amber-500/20'
+                  : 'bg-muted/30',
             )}
-            <span className="truncate">{name}</span>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            File or folder details information dialog
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
-          {/* Main Visual Header inside content */}
-          <div className="p-4 rounded-2xl bg-muted/30 border border-border/40 flex flex-col items-center justify-center text-center space-y-2">
-            <div className="size-20 flex items-center justify-center overflow-hidden rounded-xl bg-muted/40 text-muted-foreground ring-1 ring-border/60 shadow-2xs select-none pointer-events-none">
-              {type === 'folder' ? (
-                <FolderIcon className="size-10 text-amber-500 fill-current" />
-              ) : (
-                <FileThumbnail
-                  name={name}
-                  thumbnailUrl={thumbnailUrl}
-                  view="grid"
-                  outerSvg={true}
-                  fallbackIcon={LucideFileIcon}
-                  fallbackColorClass="text-muted-foreground"
-                />
-              )}
-            </div>
-            <div className="space-y-0.5">
-              <p
-                className="text-sm font-medium text-foreground truncate max-w-60"
-                title={name}
-              >
-                {name}
-              </p>
-              <p className="text-xs text-muted-foreground font-medium">
-                {type === 'folder' ? 'Folder' : `${fileExtension} File`}
-              </p>
-            </div>
+          >
+            {type === 'folder' ? (
+              <FolderIcon className="size-6 text-amber-500 fill-current" />
+            ) : (
+              <FileThumbnail
+                name={name}
+                thumbnailUrl={effectiveThumbnailUrl}
+                view="grid"
+                outerSvg={true}
+                fallbackIcon={LucideFileIcon}
+                fallbackColorClass="text-muted-foreground"
+              />
+            )}
           </div>
 
-          {/* Metadata Grid (Size to In Trash) */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-4 border-y border-border/60">
-            {/* Size Card */}
-            <div className="flex flex-col gap-1">
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <HardDrive className="size-3.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <DialogTitle
+              className="text-sm font-semibold text-foreground truncate"
+              title={name}
+            >
+              {name}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-0.5 truncate">
+              {type === 'folder' ? 'Folder' : `${fileExtension} File`}
+            </DialogDescription>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer rounded-md p-1.5 hover:bg-muted shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+            aria-label="Close details"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] px-5 py-4 space-y-5">
+          {/* Metadata Hairline List */}
+          <div className="border-b border-border/50 divide-y divide-border/50">
+            <div className="flex items-center justify-between gap-4 pb-3">
+              <span className="text-xs font-medium text-muted-foreground shrink-0">
                 Size
               </span>
-              <span className="text-sm font-semibold text-foreground truncate">
+              <span className="text-xs font-medium text-foreground tabular-nums text-right truncate">
                 {formattedSize}
               </span>
             </div>
 
-            {/* Created At Card */}
-            <div className="flex flex-col gap-1">
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <Calendar className="size-3.5 shrink-0" />
+            <div className="flex items-center justify-between gap-4 py-3">
+              <span className="text-xs font-medium text-muted-foreground shrink-0">
                 Created
               </span>
               <span
-                className="text-sm font-semibold text-foreground truncate"
+                className="text-xs font-medium text-foreground tabular-nums text-right truncate"
                 title={formattedDate}
               >
                 {formattedDate}
               </span>
             </div>
 
-            {/* Starred Status Card */}
-            <div className="flex flex-col gap-1">
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <Star className="size-3.5 shrink-0" />
+            <div className="flex items-center justify-between gap-4 py-3">
+              <span className="text-xs font-medium text-muted-foreground shrink-0">
                 Starred
               </span>
-              <div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isStarPending}
-                  onClick={handleStarToggle}
-                  className={cn(
-                    'h-7 px-2.5 rounded-full text-xs font-semibold select-none transition-all flex items-center gap-1.5 border cursor-pointer',
-                    starred
-                      ? 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border-yellow-500/25 hover:bg-yellow-500/25'
-                      : 'bg-muted/50 text-muted-foreground border-transparent hover:bg-muted',
-                  )}
-                >
-                  {isStarPending ? (
-                    <Loader2 className="size-3 animate-spin text-primary" />
-                  ) : (
-                    <Star
-                      className={cn(
-                        'size-3 shrink-0',
-                        starred &&
-                          'fill-current text-yellow-500 dark:text-yellow-400',
-                      )}
-                    />
-                  )}
-                  {starred ? 'Yes' : 'No'}
-                </Button>
-              </div>
+              <button
+                type="button"
+                disabled={isStarPending}
+                aria-pressed={starred}
+                onClick={handleStarToggle}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium border transition-colors select-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:opacity-50',
+                  starred
+                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/15'
+                    : 'bg-background text-muted-foreground border-border/60 hover:bg-muted/50 hover:text-foreground',
+                )}
+              >
+                {isStarPending ? (
+                  <Loader2 className="size-3 animate-spin text-primary" />
+                ) : (
+                  <Star
+                    className={cn(
+                      'size-3 shrink-0',
+                      starred &&
+                        'fill-current text-amber-500 dark:text-amber-400',
+                    )}
+                  />
+                )}
+                <span>{starred ? 'Yes' : 'No'}</span>
+              </button>
             </div>
 
-            {/* Trashed Status Card */}
-            <div className="flex flex-col gap-1">
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                <Trash2 className="size-3.5 shrink-0" />
+            <div className="flex items-center justify-between gap-4 py-3">
+              <span className="text-xs font-medium text-muted-foreground shrink-0">
                 In Trash
               </span>
-              <div>
-                <span
-                  className={cn(
-                    'inline-block px-2 py-0.5 rounded-full text-xs font-semibold border leading-none',
-                    trashed
-                      ? 'bg-destructive/15 text-destructive border-destructive/25'
-                      : 'bg-muted text-muted-foreground border-transparent',
-                  )}
-                >
-                  {trashed ? 'Yes' : 'No'}
+              {trashed ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-destructive/10 text-destructive border border-destructive/25">
+                  Yes
                 </span>
-              </div>
+              ) : (
+                <span className="text-xs font-medium text-muted-foreground">
+                  No
+                </span>
+              )}
             </div>
-          </div>
 
-          <div className="space-y-4">
-            {/* Processing Status Row (for videos only) */}
+            {type === 'file' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="text-xs font-medium text-muted-foreground shrink-0">
+                  Thumbnail
+                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border',
+                      isThumbnailActive
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
+                        : effectiveHasThumbnail
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+                          : effectiveThumbnailStatus === 'failed'
+                            ? 'bg-destructive/10 text-destructive border-destructive/25'
+                            : 'bg-muted/50 text-muted-foreground border-border/60',
+                    )}
+                  >
+                    {isThumbnailActive && (
+                      <Loader2 className="size-3 animate-spin" />
+                    )}
+                    {effectiveHasThumbnail ? 'True' : 'False'}
+                    {isThumbnailActive &&
+                      ` (${effectiveThumbnailStatus === 'processing' ? 'Generating' : 'Queued'})`}
+                    {!isThumbnailActive &&
+                      !effectiveHasThumbnail &&
+                      effectiveThumbnailStatus === 'failed' &&
+                      ' (Failed)'}
+                  </span>
+
+                  {isFileOwner && !trashed && isThumbnailSupported && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={
+                        regenerateThumbnailMutation.isPending ||
+                        isThumbnailActive
+                      }
+                      onClick={() =>
+                        regenerateThumbnailMutation.mutate({ fileId: id })
+                      }
+                      className="h-7 px-2.5 rounded-lg text-xs font-medium gap-1.5 cursor-pointer border-border/60"
+                    >
+                      {regenerateThumbnailMutation.isPending ||
+                      isThumbnailActive ? (
+                        <>
+                          <Loader2 className="size-3 animate-spin text-primary" />
+                          {isThumbnailActive ? 'Processing...' : 'Queuing...'}
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="size-3" />
+                          {effectiveHasThumbnail
+                            ? 'Recreate Thumbnail'
+                            : 'Generate Thumbnail'}
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {type === 'file' &&
               (name.toLowerCase().endsWith('.mp4') ||
                 name.toLowerCase().endsWith('.mkv') ||
                 name.toLowerCase().endsWith('.mov') ||
                 name.toLowerCase().endsWith('.webm')) && (
-                <div className="py-1 flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                    <Loader2
-                      className={cn(
-                        'size-4 shrink-0',
-                        processingStatus === 'processing' &&
-                          'animate-spin text-amber-500',
-                      )}
-                    />
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <span className="text-xs font-medium text-muted-foreground shrink-0">
                     Track Processing
                   </span>
                   <span
                     className={cn(
-                      'px-2 py-0.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border',
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border',
                       processingStatus === 'completed'
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
                         : processingStatus === 'processing'
-                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 animate-pulse'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
                           : processingStatus === 'failed'
-                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                            : 'bg-muted text-muted-foreground border-transparent',
+                            ? 'bg-destructive/10 text-destructive border-destructive/25'
+                            : 'bg-muted/50 text-muted-foreground border-border/60',
                     )}
                   >
+                    {processingStatus === 'processing' && (
+                      <Loader2 className="size-3 animate-spin" />
+                    )}
                     {processingStatus === 'processing' &&
                       'Extracting Tracks...'}
                     {processingStatus === 'completed' && 'Ready'}
@@ -303,130 +516,44 @@ export function DetailsDialog({
                   </span>
                 </div>
               )}
+          </div>
 
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-              {/* ID Row */}
-              <div className="flex flex-col gap-1.5 text-sm">
-                <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                  <Tag className="size-4 shrink-0" />
-                  Unique ID
-                </span>
-                <div className="flex items-center gap-2">
-                  <code className="text-xs bg-muted/60 border border-border/40 px-2 py-1 rounded flex-1 truncate font-mono text-muted-foreground">
-                    {id}
-                  </code>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="size-7 shrink-0 cursor-pointer"
-                    onClick={() => copyToClipboard(id, 'id')}
-                    title="Copy ID"
-                  >
-                    {copiedId ? (
-                      <Check className="size-3 text-green-500" />
-                    ) : (
-                      <Copy className="size-3" />
-                    )}
-                  </Button>
-                </div>
-              </div>
+          {/* Copyable Identifiers & Links */}
+          <div className="space-y-3">
+            <CopyableDetailField
+              label="Unique ID"
+              value={id}
+              copied={copiedId}
+              onCopy={() => copyToClipboard(id, 'id')}
+              copyTitle="Copy ID"
+            />
 
-              {/* S3/Download URL Row (if applicable) */}
-              {type === 'file' && url && (
-                <div className="flex flex-col gap-1.5 text-sm">
-                  <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                    <ExternalLink className="size-4 shrink-0" />
-                    Access Link
-                  </span>
-                  <div className="flex items-center gap-2 ">
-                    <code className="text-xs bg-muted/60 border border-border/40 px-2 py-1 rounded flex-1 truncate font-mono text-muted-foreground">
-                      {url}
-                    </code>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="size-7 cursor-pointer"
-                        onClick={() => copyToClipboard(url, 'url')}
-                        title="Copy URL"
-                      >
-                        {copiedUrl ? (
-                          <Check className="size-3 text-green-500" />
-                        ) : (
-                          <Copy className="size-3" />
-                        )}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="size-7 cursor-pointer"
-                        asChild
-                        title="Open in new tab"
-                      >
-                        <a href={url} target="_blank" rel="noopener noreferrer">
-                          <Eye className="size-3" />
-                        </a>
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-            {/* Thumbnail URL Row (if applicable) */}
-            {type === 'file' && thumbnailUrl && (
-              <div className="flex flex-col gap-1.5 text-sm pt-1">
-                <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                  <ImageIcon className="size-4 shrink-0" />
-                  Thumbnail Link
-                </span>
-                <div className="flex items-center gap-2 pl-6">
-                  <code className="text-xs bg-muted/60 border border-border/40 px-2 py-1 rounded flex-1 truncate font-mono text-muted-foreground">
-                    {thumbnailUrl}
-                  </code>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-7 cursor-pointer"
-                      onClick={() => copyToClipboard(thumbnailUrl, 'thumbnail')}
-                      title="Copy Thumbnail URL"
-                    >
-                      {copiedThumbnail ? (
-                        <Check className="size-3 text-green-500" />
-                      ) : (
-                        <Copy className="size-3" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-7 cursor-pointer"
-                      asChild
-                      title="Open thumbnail in new tab"
-                    >
-                      <a
-                        href={thumbnailUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <Eye className="size-3" />
-                      </a>
-                    </Button>
-                  </div>
-                </div>
-              </div>
+            {type === 'file' && url && (
+              <CopyableDetailField
+                label="Access Link"
+                value={url}
+                copied={copiedUrl}
+                onCopy={() => copyToClipboard(url, 'url')}
+                copyTitle="Copy URL"
+                openHref={url}
+                openTitle="Open in new tab"
+              />
+            )}
+
+            {type === 'file' && effectiveThumbnailUrl && (
+              <CopyableDetailField
+                label="Thumbnail Link"
+                value={effectiveThumbnailUrl}
+                copied={copiedThumbnail}
+                onCopy={() =>
+                  copyToClipboard(effectiveThumbnailUrl, 'thumbnail')
+                }
+                copyTitle="Copy Thumbnail URL"
+                openHref={effectiveThumbnailUrl}
+                openTitle="Open thumbnail in new tab"
+              />
             )}
           </div>
-        </div>
-
-        <div className="shrink-0 flex justify-end pt-2">
-          <Button
-            variant="outline"
-            className="w-full sm:w-auto rounded-xl cursor-pointer"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
         </div>
       </DialogContent>
     </Dialog>

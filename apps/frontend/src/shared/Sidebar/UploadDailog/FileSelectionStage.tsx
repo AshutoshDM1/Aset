@@ -1,9 +1,11 @@
 import * as React from 'react';
 import { useState, useRef } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { formatBytes } from './uploadStore';
 import { cn } from '@/lib/utils';
 import { Upload, FileIcon, Archive, FolderPlus } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { getUploadPressProps } from './uploadMotion';
 import {
   Dialog,
   DialogContent,
@@ -22,6 +24,7 @@ import { toast } from 'sonner';
 
 interface FileSelectionStageProps {
   setLocalFiles: React.Dispatch<React.SetStateAction<File[]>>;
+  compact?: boolean;
 }
 
 interface PendingZip {
@@ -148,7 +151,9 @@ const traverseFileTree = async (entry: any, path = ''): Promise<File[]> => {
 
 export default function FileSelectionStage({
   setLocalFiles,
+  compact = false,
 }: FileSelectionStageProps) {
+  const shouldReduceMotion = useReducedMotion() ?? false;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -266,17 +271,20 @@ export default function FileSelectionStage({
   };
 
   return (
-    <div className="space-y-3 animate-in fade-in duration-300 flex-1 ">
+    <div className="space-y-3">
       {/* Drag & Drop Zone */}
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          'h-full flex-1 border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center transition-all duration-200 relative cursor-default',
+          'border border-dashed rounded-xl transition-colors relative cursor-default',
+          compact
+            ? 'px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5'
+            : 'px-5 py-7 flex flex-col items-center justify-center text-center',
           dragOver
-            ? 'border-primary bg-primary/5 scale-[0.99]'
-            : 'border-muted-foreground/20 bg-muted/10 hover:bg-muted/15 hover:border-primary/30',
+            ? 'border-primary/70 bg-primary/5'
+            : 'border-border/80 bg-muted/15 hover:bg-muted/25 hover:border-border',
         )}
       >
         <input
@@ -297,67 +305,99 @@ export default function FileSelectionStage({
           onChange={handleFolderSelect}
         />
 
-        <TooltipProvider delayDuration={200}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="size-10 rounded-xl bg-muted flex items-center justify-center mb-3 cursor-default">
-                <Upload
-                  className="size-4 text-muted-foreground"
-                  strokeWidth={1.5}
-                />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-xs max-w-56 text-center">
-              Supports files, folders, recursive directory drops and ZIP
-              extraction
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        {compact ? (
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="size-7 rounded-lg bg-background border border-border/60 flex items-center justify-center shrink-0">
+              <Upload
+                className={cn(
+                  'size-3.5 transition-colors',
+                  dragOver ? 'text-primary' : 'text-muted-foreground',
+                )}
+              />
+            </div>
+            <p className="text-xs font-medium text-foreground truncate">
+              Drop files or folders here
+            </p>
+          </div>
+        ) : (
+          <>
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div
+                    className={cn(
+                      'size-10 rounded-xl border flex items-center justify-center mb-3 cursor-default transition-colors',
+                      dragOver
+                        ? 'bg-primary/10 border-primary/30 text-primary'
+                        : 'bg-background border-border/60 text-muted-foreground',
+                    )}
+                  >
+                    <Upload className="size-4" />
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="top"
+                  className="text-xs max-w-56 text-center"
+                >
+                  Supports files, folders, recursive directory drops and ZIP
+                  extraction
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
 
-        <p className="text-xs font-medium text-foreground mb-3">
-          Drop files or folders here
-        </p>
+            <p className="text-xs font-medium text-foreground mb-3">
+              Drop files or folders here
+            </p>
+          </>
+        )}
 
-        <div className="flex items-center gap-2">
-          <Button
+        <div className="flex items-center gap-1.5 shrink-0">
+          <motion.button
             type="button"
-            variant="outline"
-            size="sm"
+            {...getUploadPressProps(true, shouldReduceMotion)}
             onClick={(e) => {
               e.stopPropagation();
               fileInputRef.current?.click();
             }}
-            className="gap-1.5 text-xs h-7 px-3 cursor-pointer"
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'sm' }),
+              'gap-1.5 text-xs h-7 px-2.5 rounded-lg border-border/60 bg-background cursor-pointer transition-colors active:translate-y-0',
+            )}
           >
             <FileIcon className="size-3 text-blue-500" />
             Files
-          </Button>
-          <Button
+          </motion.button>
+          <motion.button
             type="button"
-            variant="outline"
-            size="sm"
+            {...getUploadPressProps(true, shouldReduceMotion)}
             onClick={(e) => {
               e.stopPropagation();
               folderInputRef.current?.click();
             }}
-            className="gap-1.5 text-xs h-7 px-3 cursor-pointer"
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'sm' }),
+              'gap-1.5 text-xs h-7 px-2.5 rounded-lg border-border/60 bg-background cursor-pointer transition-colors active:translate-y-0',
+            )}
           >
             <FolderPlus className="size-3 text-amber-500" />
             Folder
-          </Button>
+          </motion.button>
         </div>
       </div>
 
       {/* ZIP Prompt Modal */}
       {pendingZips.length > 0 && (
         <Dialog open={true} onOpenChange={() => {}}>
-          <DialogContent className="sm:max-w-md" showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-                <Archive className="size-5 text-primary" />
+          <DialogContent
+            className="sm:max-w-md p-5 rounded-2xl border border-border/60 bg-background shadow-2xl gap-4"
+            showCloseButton={false}
+          >
+            <DialogHeader className="gap-1.5">
+              <DialogTitle className="flex items-center gap-2 text-sm font-semibold text-foreground tracking-tight">
+                <Archive className="size-4 text-primary shrink-0" />
                 Unzip Archive?
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-2">
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
                 We detected a ZIP archive:{' '}
                 <strong className="text-foreground">
                   {pendingZips[0].file.name}
@@ -366,8 +406,10 @@ export default function FileSelectionStage({
                 unzip and extract its contents or upload the archive directly?
               </DialogDescription>
             </DialogHeader>
-            <div className="flex flex-col gap-2 mt-4">
-              <Button
+            <div className="flex flex-col gap-2">
+              <motion.button
+                type="button"
+                {...getUploadPressProps(true, shouldReduceMotion)}
                 onClick={async () => {
                   const zipToExtract = pendingZips[0].file;
                   const loadToast = toast.loading(
@@ -387,12 +429,17 @@ export default function FileSelectionStage({
                     setPendingZips((prev) => prev.slice(1));
                   }
                 }}
-                className="w-full gap-2 cursor-pointer font-medium"
+                className={cn(
+                  buttonVariants({ size: 'sm' }),
+                  'w-full h-9 rounded-xl gap-2 text-xs font-medium cursor-pointer transition-colors active:translate-y-0',
+                )}
               >
-                Unzip & Preview Files
-              </Button>
+                Unzip &amp; Preview Files
+              </motion.button>
               <Button
+                type="button"
                 variant="outline"
+                size="sm"
                 onClick={() => {
                   const zipFile = pendingZips[0].file;
                   if (!(zipFile as any).filepath) {
@@ -405,16 +452,18 @@ export default function FileSelectionStage({
                   setLocalFiles((prev) => [...prev, zipFile]);
                   setPendingZips((prev) => prev.slice(1));
                 }}
-                className="w-full cursor-pointer"
+                className="w-full h-9 rounded-xl border-border/60 text-xs cursor-pointer"
               >
                 Upload ZIP Directly
               </Button>
               <Button
+                type="button"
                 variant="ghost"
+                size="sm"
                 onClick={() => {
                   setPendingZips((prev) => prev.slice(1));
                 }}
-                className="w-full text-muted-foreground hover:text-foreground cursor-pointer"
+                className="w-full h-8 rounded-xl text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 Discard ZIP File
               </Button>

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,9 +62,11 @@ type FFStream struct {
 	Tags      map[string]string `json:"tags"`
 }
 
-// StartWorkerPool connects to Redis, starts listening to the media tasks list,
-// and processes jobs using a Go goroutine worker pool.
-func StartWorkerPool(ctx context.Context, redisURL string, concurrency int) {
+// StartWorkerPool connects to Redis and spawns workers that pull jobs directly
+// from Redis on demand (avoiding an in-memory buffered channel so unstarted jobs
+// remain safely in Redis across restarts). The returned wait function blocks until
+// all active workers finish after ctx is cancelled.
+func StartWorkerPool(ctx context.Context, redisURL string, concurrency int) func() {
 	opts, err := redis.ParseURL(redisURL)
 	if err != nil {
 		log.Fatalf("[MediaWorker] Invalid Redis URL: %v", err)
@@ -95,116 +99,85 @@ func StartWorkerPool(ctx context.Context, redisURL string, concurrency int) {
 		log.Println("[MediaWorker] R2 client initialized successfully")
 	}
 
-	jobsChan := make(chan MediaJob, 100)
-	thumbJobsChan := make(chan MediaJob, 100)
+	var wg sync.WaitGroup
 
-	// Spawn workers
+	// Spawn media extraction workers pulling directly from aset:media_tasks
 	for i := 1; i <= concurrency; i++ {
-		go func(workerID int) {
-			log.Printf("[MediaWorker] Spawned worker goroutine %d", workerID)
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case job := <-jobsChan:
-					log.Printf("[MediaWorker] Worker %d started processing file %s", workerID, job.FileID)
-					processJob(ctx, r2Client, job)
-					log.Printf("[MediaWorker] Worker %d finished processing file %s", workerID, job.FileID)
-				}
-			}
-		}(i)
+		wg.Add(1)
+		go runQueueWorker(ctx, &wg, rdb, "aset:media_tasks", fmt.Sprintf("MediaWorker-%d", i), func(jobCtx context.Context, job MediaJob) {
+			processJob(jobCtx, r2Client, job)
+		})
 	}
 
 	// Spawn thumbnail workers (lightweight task queue, double concurrency)
 	for i := 1; i <= concurrency*2; i++ {
-		go func(workerID int) {
-			log.Printf("[ThumbnailWorker] Spawned worker goroutine %d", workerID)
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case job := <-thumbJobsChan:
-					log.Printf("[ThumbnailWorker] Worker %d started processing file %s", workerID, job.FileID)
-					ProcessThumbnailJob(ctx, r2Client, job)
-					log.Printf("[ThumbnailWorker] Worker %d finished processing file %s", workerID, job.FileID)
-				}
-			}
-		}(i)
+		wg.Add(1)
+		go runQueueWorker(ctx, &wg, rdb, "aset:thumbnail_tasks", fmt.Sprintf("ThumbnailWorker-%d", i), func(jobCtx context.Context, job MediaJob) {
+			ProcessThumbnailJob(jobCtx, r2Client, job)
+		})
 	}
 
-	// Main queue poller loop
-	go func() {
-		queueKey := "aset:media_tasks"
-		log.Printf("[MediaWorker] Starting queue poller on queue: %s", queueKey)
-		for {
+	return func() {
+		wg.Wait()
+		if err := rdb.Close(); err != nil {
+			log.Printf("[WorkerPool] Failed to close Redis client: %v", err)
+		}
+	}
+}
+
+// runQueueWorker polls a Redis list with a short BLPop timeout so each worker only
+// claims one job at a time and exits cleanly when ctx is cancelled.
+func runQueueWorker(
+	ctx context.Context,
+	wg *sync.WaitGroup,
+	rdb *redis.Client,
+	queueKey string,
+	workerName string,
+	handle func(context.Context, MediaJob),
+) {
+	defer wg.Done()
+	log.Printf("[%s] Listening on queue: %s", workerName, queueKey)
+
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+
+		results, err := rdb.BLPop(ctx, 2*time.Second, queueKey).Result()
+		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return
+			}
+			// BLPop returns redis.Nil when the 2s timeout elapses with no jobs
+			if errors.Is(err, redis.Nil) {
+				continue
+			}
+			log.Printf("[%s] Redis BLPop error: %v, sleeping for 2s...", workerName, err)
 			select {
 			case <-ctx.Done():
 				return
-			default:
-				// Blocking pop from the list (BLPop)
-				// 0 timeout means block indefinitely until a job is pushed
-				results, err := rdb.BLPop(ctx, 0, queueKey).Result()
-				if err != nil {
-					if err == context.Canceled {
-						return
-					}
-					log.Printf("[MediaWorker] Redis BLPop error: %v, sleeping for 2s...", err)
-					time.Sleep(2 * time.Second)
-					continue
-				}
-
-				if len(results) < 2 {
-					continue
-				}
-
-				jobJSON := results[1]
-				var job MediaJob
-				if err := json.Unmarshal([]byte(jobJSON), &job); err != nil {
-					log.Printf("[MediaWorker] Failed to parse job payload: %v", err)
-					continue
-				}
-
-				log.Printf("[MediaWorker] Received queue job for file %s", job.FileID)
-				jobsChan <- job
+			case <-time.After(2 * time.Second):
 			}
+			continue
 		}
-	}()
 
-	// Thumbnail queue poller loop
-	go func() {
-		queueKey := "aset:thumbnail_tasks"
-		log.Printf("[ThumbnailWorker] Starting queue poller on queue: %s", queueKey)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				results, err := rdb.BLPop(ctx, 0, queueKey).Result()
-				if err != nil {
-					if err == context.Canceled {
-						return
-					}
-					log.Printf("[ThumbnailWorker] Redis BLPop error: %v, sleeping for 2s...", err)
-					time.Sleep(2 * time.Second)
-					continue
-				}
-
-				if len(results) < 2 {
-					continue
-				}
-
-				jobJSON := results[1]
-				var job MediaJob
-				if err := json.Unmarshal([]byte(jobJSON), &job); err != nil {
-					log.Printf("[ThumbnailWorker] Failed to parse job payload: %v", err)
-					continue
-				}
-
-				log.Printf("[ThumbnailWorker] Received thumbnail job for file %s", job.FileID)
-				thumbJobsChan <- job
-			}
+		if len(results) < 2 {
+			continue
 		}
-	}()
+
+		var job MediaJob
+		if err := json.Unmarshal([]byte(results[1]), &job); err != nil {
+			log.Printf("[%s] Failed to parse job payload: %v", workerName, err)
+			continue
+		}
+
+		// Use an independent bounded job context so an active job finishes cleanly on shutdown
+		jobCtx, jobCancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		log.Printf("[%s] Started processing file %s", workerName, job.FileID)
+		handle(jobCtx, job)
+		jobCancel()
+		log.Printf("[%s] Finished processing file %s", workerName, job.FileID)
+	}
 }
 
 // findExecutable resolves the command path, prioritizing system commands
@@ -420,7 +393,23 @@ func processJob(ctx context.Context, r2 *R2Client, job MediaJob) {
 }
 
 func sendCallback(fileID string, status string, subtitles []SubtitleTrack, audio []AudioTrack, durationMs int64) {
-	backendURL := os.Getenv("BACKEND_URL")
+	payload := RegisterTracksPayload{
+		FileID:      fileID,
+		Status:      status,
+		Subtitles:   subtitles,
+		AudioTracks: audio,
+		DurationMs:  durationMs,
+	}
+	if err := postOptixWebhook("/api/optix/register-tracks", payload); err != nil {
+		log.Printf("[MediaWorker] Callback failed for file %s: %v", fileID, err)
+	} else {
+		log.Printf("[MediaWorker] Callback successful for file %s", fileID)
+	}
+}
+
+// postOptixWebhook sends an authenticated JSON POST request to the main backend API.
+func postOptixWebhook(path string, payload any) error {
+	backendURL := strings.TrimSuffix(os.Getenv("BACKEND_URL"), "/")
 	if backendURL == "" {
 		backendURL = "http://localhost:5000"
 	}
@@ -429,25 +418,15 @@ func sendCallback(fileID string, status string, subtitles []SubtitleTrack, audio
 		secret = "optix-super-secret-key"
 	}
 
-	payload := RegisterTracksPayload{
-		FileID:      fileID,
-		Status:      status,
-		Subtitles:   subtitles,
-		AudioTracks: audio,
-		DurationMs:  durationMs,
-	}
-
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
-		log.Printf("[MediaWorker] Failed to marshal callback payload: %v", err)
-		return
+		return fmt.Errorf("marshal callback payload: %w", err)
 	}
 
-	callbackURL := fmt.Sprintf("%s/api/optix/register-tracks", backendURL)
+	callbackURL := fmt.Sprintf("%s%s", backendURL, path)
 	req, err := http.NewRequest("POST", callbackURL, bytes.NewBuffer(bodyBytes))
 	if err != nil {
-		log.Printf("[MediaWorker] Failed to build callback request: %v", err)
-		return
+		return fmt.Errorf("build callback request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -456,15 +435,13 @@ func sendCallback(fileID string, status string, subtitles []SubtitleTrack, audio
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		log.Printf("[MediaWorker] Callback request failed: %v", err)
-		return
+		return fmt.Errorf("send callback request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		respBody, _ := io.ReadAll(resp.Body)
-		log.Printf("[MediaWorker] Callback server returned status %d: %s", resp.StatusCode, string(respBody))
-	} else {
-		log.Printf("[MediaWorker] Callback successful for file %s", fileID)
+		return fmt.Errorf("callback returned status %d: %s", resp.StatusCode, string(respBody))
 	}
+	return nil
 }

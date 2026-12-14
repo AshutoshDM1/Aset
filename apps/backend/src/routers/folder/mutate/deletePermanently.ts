@@ -1,6 +1,11 @@
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../../../context';
-import { extractObjectKey, deleteObject } from '../../../utils/r2';
+import {
+  extractObjectKey,
+  deleteObject,
+  resolveUserR2Config,
+  getDefaultR2Config,
+} from '../../../utils/r2';
 import { getAllDescendantFolderIds } from './helpers';
 
 export interface DeletePermanentlyInput {
@@ -30,14 +35,20 @@ export const deletePermanentlyHandler = async ({
   // 2. Find all files inside these folders
   const files = await ctx.db.file.findMany({
     where: { folderId: { in: allFolderIds } },
-    select: { id: true, s3Url: true, sizeMb: true },
+    select: { id: true, s3Url: true, sizeMb: true, isCustomR2: true },
   });
+
+  const customR2 = files.some((f) => f.isCustomR2)
+    ? (await resolveUserR2Config(ctx.auth.userId)).config
+    : null;
+  const defaultR2 = getDefaultR2Config();
 
   // 3. Delete files from R2/S3
   for (const file of files) {
     try {
-      const objectKey = extractObjectKey(file.s3Url);
-      await deleteObject(objectKey);
+      const cfg = file.isCustomR2 && customR2 ? customR2 : defaultR2;
+      const objectKey = extractObjectKey(file.s3Url, cfg);
+      await deleteObject(objectKey, cfg);
     } catch (err) {
       console.error(`Failed to delete file ${file.id} from R2:`, err);
     }

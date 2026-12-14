@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"optix/handlers"
 	"optix/utils"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -23,13 +28,12 @@ func main() {
 		redisURL = "redis://localhost:6379"
 	}
 
-	// Initialize background worker pool for media extraction
-	// We run up to 2 parallel extraction processes to not overwhelm CPU/RAM of the VM.
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// Listen for SIGINT/SIGTERM so active workers finish their current job before exit
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	log.Println("[Main] Starting Optix background media extraction worker pool...")
-	utils.StartWorkerPool(ctx, redisURL, 2)
+	waitWorkers := utils.StartWorkerPool(ctx, redisURL, 2)
 
 	app := gin.Default()
 	app.SetTrustedProxies(nil) // Trust no external proxy headers
@@ -46,5 +50,26 @@ func main() {
 	app.GET("/", handlers.Hello)
 	app.POST("/compress", handlers.CompressImage)
 
-	app.Run(":" + port)
+	srv := &http.Server{
+		Addr:    ":" + port,
+		Handler: app,
+	}
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("[Main] HTTP server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("[Main] Shutdown signal received, waiting for HTTP server and active workers...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("[Main] HTTP server forced shutdown: %v", err)
+	}
+
+	waitWorkers()
+	log.Println("[Main] Graceful shutdown complete.")
 }

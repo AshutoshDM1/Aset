@@ -30,6 +30,10 @@ const Navbar = () => {
       label: 'Pricing',
       href: isSignedIn ? '/pricing' : '/sign-in',
     },
+    {
+      label: 'Docs',
+      href: '/docs',
+    },
   ];
   return (
     <Section className="py-4 w-full">

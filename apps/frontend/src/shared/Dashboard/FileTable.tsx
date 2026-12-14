@@ -36,6 +36,8 @@ type FileItem = {
   trashed?: boolean;
   processingStatus?: string | null;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type FileTableProps = {
@@ -236,6 +238,9 @@ export function FileTable({ files, onRefetch }: FileTableProps) {
                       starred={file.starred}
                       trashed={file.trashed}
                       url={file.url}
+                      thumbnailUrl={file.thumbnailUrl}
+                      hasThumbnail={file.hasThumbnail}
+                      thumbnailStatus={file.thumbnailStatus}
                       onRefetch={onRefetch}
                       sizeMb={file.sizeMb}
                       createdAt={file.createdAt}
@@ -259,6 +264,9 @@ export function FileTable({ files, onRefetch }: FileTableProps) {
         createdAt={preview?.createdAt}
         starred={preview?.starred}
         trashed={preview?.trashed}
+        thumbnailUrl={preview?.thumbnailUrl}
+        hasThumbnail={preview?.hasThumbnail}
+        thumbnailStatus={preview?.thumbnailStatus}
         onRefetch={onRefetch}
         optimizationStats={optimizationStats}
         onOptimizeSuccess={(stats: any) => {

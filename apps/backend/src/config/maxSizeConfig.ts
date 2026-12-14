@@ -8,7 +8,8 @@ export function getMaxUploadSizeMb(planName: string): number {
   const plan = PRICING_PLANS.find(
     (p) =>
       p.name.toLowerCase().includes(normalized) ||
-      (normalized === 'free' && p.name.toLowerCase().includes('starter')),
+      ((normalized === 'free' || normalized === 'self-hosted') &&
+        p.monthlyPrice === 0),
   );
   return plan ? plan.maxFileUploadSize : 100; // default 100MB
 }

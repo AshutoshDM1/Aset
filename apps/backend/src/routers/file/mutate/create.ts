@@ -1,14 +1,16 @@
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../../../context';
-import {
-  enqueueMediaProcess,
-  enqueueThumbnailProcess,
-} from '../../../utils/mediaQueue';
+import { enqueueMediaProcess } from '../../../utils/mediaQueue';
 import {
   objectKeyPrefix,
   storageUrlForKey,
   resolvePublicFileUrl,
+  resolveUserR2Config,
 } from '../../../utils/r2';
+import {
+  dispatchThumbnailProcess,
+  isThumbnailSupported,
+} from '../../../utils/thumbnail';
 
 export interface CreateInput {
   name: string;
@@ -73,7 +75,10 @@ export const createHandler = async ({
       message: 'Invalid object key',
     });
   }
-  const s3Url = storageUrlForKey(input.objectKey);
+  const { config: r2Config, isCustom: isCustomR2 } = await resolveUserR2Config(
+    ctx.auth.userId,
+  );
+  const s3Url = storageUrlForKey(input.objectKey, r2Config);
   const nameLower = input.name.toLowerCase();
   const isVideo =
     nameLower.endsWith('.mkv') ||
@@ -85,20 +90,16 @@ export const createHandler = async ({
     where: { userId: ctx.auth.userId },
     select: { plan: true },
   });
-  const isVideoDecodingAllowed = storage ? storage.plan !== 'free' : false;
+  const isVideoDecodingAllowed = storage
+    ? storage.plan !== 'free' && storage.plan !== 'self-hosted'
+    : false;
 
   const decodingRequested = input.decodingEnabled !== false; // default to true
   const shouldDecodeVideo =
     isVideo && decodingRequested && isVideoDecodingAllowed;
 
-  const isImage =
-    nameLower.endsWith('.jpg') ||
-    nameLower.endsWith('.jpeg') ||
-    nameLower.endsWith('.png') ||
-    nameLower.endsWith('.webp') ||
-    nameLower.endsWith('.gif');
-  const isPdf = nameLower.endsWith('.pdf');
-  const shouldCreateThumbnail = isVideo || isImage || isPdf;
+  const shouldCreateThumbnail = isThumbnailSupported(input.name);
+  const queuedAt = shouldCreateThumbnail ? new Date() : null;
 
   const [file] = await ctx.db.$transaction([
     ctx.db.file.create({
@@ -108,8 +109,12 @@ export const createHandler = async ({
         sizeMb: input.sizeMb,
         ownerId: ctx.auth.userId,
         folderId: input.folderId,
+        isCustomR2,
         processingStatus: shouldDecodeVideo ? 'processing' : null,
         decodingEnabled: decodingRequested,
+        hasThumbnail: false,
+        thumbnailStatus: shouldCreateThumbnail ? 'queued' : null,
+        thumbnailQueuedAt: queuedAt,
       },
       select: { id: true, name: true, s3Url: true },
     }),
@@ -135,23 +140,19 @@ export const createHandler = async ({
   }
 
   if (shouldCreateThumbnail) {
-    enqueueThumbnailProcess({
-      fileId: file.id,
+    await dispatchThumbnailProcess({
+      id: file.id,
+      name: file.name,
       s3Url: file.s3Url,
-      fileName: file.name,
+      sizeMb: input.sizeMb,
       ownerId: ctx.auth.userId,
       folderId: input.folderId,
-    }).catch((err) => {
-      console.error(
-        `[FileRoute] Failed to enqueue thumbnail processing for ${file.id}:`,
-        err,
-      );
     });
   }
 
   return {
     id: file.id,
     name: file.name,
-    url: resolvePublicFileUrl(file.s3Url),
+    url: resolvePublicFileUrl(file.s3Url, r2Config),
   };
 };

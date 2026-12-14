@@ -11,7 +11,7 @@ import { ConfirmCancellationDialog } from './ConfirmCancellationDialog';
 import { useBillingStore } from '../../../store/billingStore';
 
 export function StoragePlans() {
-  const { setStorageView, closeDialog } = useSettingStore();
+  const { setStorageView, setActiveTab, closeDialog } = useSettingStore();
   const { data: userData } = useQuery(trpc.user.me.queryOptions());
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const openBilling = useBillingStore((state) => state.openBilling);
@@ -26,7 +26,7 @@ export function StoragePlans() {
     onSuccess: () => {
       void queryClient.invalidateQueries(trpc.user.me.queryFilter());
       toast.success(
-        'Plan cancelled successfully. You are now on the Starter (Free) plan.',
+        'Plan cancelled successfully. You are now on the Self-Hosted (Free) plan.',
       );
       setStorageView('overview');
     },
@@ -35,26 +35,23 @@ export function StoragePlans() {
     },
   });
 
-  const currentMb = userData?.storage?.totalStorage ?? 5120; // Default to free 5GB limit
-  const hasUsedTrial = userData?.storage?.hasUsedTrial ?? false;
+  const currentPlan = userData?.storage?.plan?.toLowerCase() ?? 'free';
+  const isCustomR2 = Boolean(userData?.storage?.isCustomR2);
 
   const handleCancel = () => {
     setIsConfirmOpen(true);
   };
 
   const handleSelect = (plan: any) => {
-    const limitMb = plan.storageMb;
-    if (currentMb === limitMb) return;
-
-    if (limitMb === 5 * 1024) {
-      // Downgrading to Free plan (Cancelling plan)
-      handleCancel();
-    } else {
-      // Upgrading to Pro, Business or Trial opens the billing dialog directly
-      closeDialog();
-      const planParam = limitMb === 20 * 1024 ? 'trial' : plan.name;
-      openBilling(planParam, 'monthly');
+    if (plan.monthlyPrice === 0) {
+      // Self-Hosted plan: jump directly to the BYOK (R2) tab
+      setActiveTab('byok');
+      return;
     }
+
+    // Upgrading to Pro or Business opens the billing dialog directly
+    closeDialog();
+    openBilling(plan.name, 'monthly');
   };
 
   if (isPlansLoading) {
@@ -90,13 +87,16 @@ export function StoragePlans() {
       {/* Plan rows */}
       <div className="flex flex-col gap-2">
         {plansList.map((plan) => {
-          const isTrialPlan = plan.storageMb === 20 * 1024;
-          const isActive = currentMb === plan.storageMb;
-          const isDisabled = isTrialPlan && hasUsedTrial && !isActive;
+          const isSelfHostedPlan = plan.monthlyPrice === 0;
+          const isActive = isSelfHostedPlan
+            ? currentPlan === 'self-hosted' ||
+              (currentPlan === 'free' && isCustomR2)
+            : (plan.storageMb === 500 * 1024 && currentPlan === 'pro') ||
+              (plan.storageMb === 1024 * 1024 && currentPlan === 'business');
+          const isDisabled = false;
 
           let targetPlanId = 'free';
-          if (plan.storageMb === 20 * 1024) targetPlanId = 'trial';
-          else if (plan.storageMb === 500 * 1024) targetPlanId = 'pro';
+          if (plan.storageMb === 500 * 1024) targetPlanId = 'pro';
           else if (plan.storageMb === 1024 * 1024) targetPlanId = 'business';
 
           const isPending =
@@ -147,7 +147,7 @@ export function StoragePlans() {
                     <span className="text-[11px] font-semibold text-primary">
                       Active
                     </span>
-                    {plan.storageMb !== 5 * 1024 && (
+                    {plan.monthlyPrice > 0 && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation(); // Avoid row navigation trigger
@@ -167,7 +167,7 @@ export function StoragePlans() {
                   </span>
                 ) : (
                   <span className="text-[11px] font-medium text-foreground/70 flex items-center gap-0.5">
-                    Select
+                    {isSelfHostedPlan ? 'Configure' : 'Select'}
                     <ChevronRight className="h-3 w-3" />
                   </span>
                 )}

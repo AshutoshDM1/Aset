@@ -22,6 +22,8 @@ type TextFilePreviewProps = {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 const TextFilePreview = ({
@@ -34,6 +36,8 @@ const TextFilePreview = ({
   createdAt,
   sizeMb,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
 }: TextFilePreviewProps) => {
   const [open, setOpen] = useState(false);
 
@@ -48,6 +52,8 @@ const TextFilePreview = ({
           trashed={trashed}
           url={url}
           thumbnailUrl={thumbnailUrl}
+          hasThumbnail={hasThumbnail}
+          thumbnailStatus={thumbnailStatus}
           onRefetch={onRefetch}
           sizeMb={sizeMb}
           createdAt={createdAt}

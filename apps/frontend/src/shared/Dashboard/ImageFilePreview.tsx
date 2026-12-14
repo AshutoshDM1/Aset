@@ -22,6 +22,8 @@ type SiblingImage = {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
 };
 
 type ImageFilePreviewProps = {
@@ -34,6 +36,8 @@ type ImageFilePreviewProps = {
   createdAt?: Date | string;
   sizeMb?: number;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   allImages?: SiblingImage[];
 };
 
@@ -47,6 +51,8 @@ const ImageFilePreview = ({
   createdAt,
   sizeMb,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   allImages,
 }: ImageFilePreviewProps) => {
   const [open, setOpen] = useState(false);
@@ -63,6 +69,9 @@ const ImageFilePreview = ({
     trashed?: boolean;
     createdAt?: Date | string;
     sizeMb?: number;
+    thumbnailUrl?: string | null;
+    hasThumbnail?: boolean;
+    thumbnailStatus?: string | null;
   } | null>(null);
 
   const currentImageIndex = useMemo(() => {
@@ -81,6 +90,9 @@ const ImageFilePreview = ({
         trashed: prevImg.trashed,
         createdAt: prevImg.createdAt,
         sizeMb: prevImg.sizeMb,
+        thumbnailUrl: prevImg.thumbnailUrl,
+        hasThumbnail: prevImg.hasThumbnail,
+        thumbnailStatus: prevImg.thumbnailStatus,
       });
       setOptimizationStats(null);
     }
@@ -97,6 +109,9 @@ const ImageFilePreview = ({
         trashed: nextImg.trashed,
         createdAt: nextImg.createdAt,
         sizeMb: nextImg.sizeMb,
+        thumbnailUrl: nextImg.thumbnailUrl,
+        hasThumbnail: nextImg.hasThumbnail,
+        thumbnailStatus: nextImg.thumbnailStatus,
       });
       setOptimizationStats(null);
     }
@@ -121,6 +136,8 @@ const ImageFilePreview = ({
           trashed={trashed}
           url={url}
           thumbnailUrl={thumbnailUrl}
+          hasThumbnail={hasThumbnail}
+          thumbnailStatus={thumbnailStatus}
           onRefetch={onRefetch}
           sizeMb={sizeMb}
           createdAt={createdAt}
@@ -138,6 +155,9 @@ const ImageFilePreview = ({
                   trashed,
                   createdAt,
                   sizeMb,
+                  thumbnailUrl,
+                  hasThumbnail,
+                  thumbnailStatus,
                 });
                 setOpen(true);
               }}
@@ -176,6 +196,9 @@ const ImageFilePreview = ({
         createdAt={activeFile?.createdAt ?? createdAt}
         starred={activeFile?.starred ?? starred}
         trashed={activeFile?.trashed ?? trashed}
+        thumbnailUrl={activeFile?.thumbnailUrl ?? thumbnailUrl}
+        hasThumbnail={activeFile?.hasThumbnail ?? hasThumbnail}
+        thumbnailStatus={activeFile?.thumbnailStatus ?? thumbnailStatus}
         onRefetch={onRefetch}
         optimizationStats={optimizationStats}
         onOptimizeSuccess={(stats) => {

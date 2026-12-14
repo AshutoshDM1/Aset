@@ -10,8 +10,41 @@ import Logo from '../Navbar/Logo';
 import { SearchDialog } from '@/shared/Search/SearchDialog';
 import { useSelectionStore } from '@/store/selectionStore';
 import { Button } from '@/components/ui/button';
-import { ArrowBigLeftDash, Upload } from 'lucide-react';
+import { ArrowBigLeftDash } from 'lucide-react';
 import { useUploadStore } from '../Sidebar/UploadDailog/uploadStore';
+
+function UploadFileIcon({
+  className,
+  size,
+}: {
+  className?: string;
+  size?: number;
+}) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn(!size && 'size-4', className)}
+    >
+      <g
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      >
+        <path d="M9 17V11L7 13" />
+        <path d="M9 11L11 13" />
+        <path d="M22 10V15C22 20 20 22 15 22H9C4 22 2 20 2 15V9C2 4 4 2 9 2H14" />
+        <path d="M22 10H18C15 10 14 9 14 6V2L22 10Z" />
+      </g>
+    </svg>
+  );
+}
 
 function DashboardNavbar({ className }: { className?: string }) {
   const location = useLocation();
@@ -161,11 +194,11 @@ function DashboardNavbar({ className }: { className?: string }) {
           <div className="flex items-center justify-end gap-4">
             <DashboardNavbarSearch className="flex-1" />
             <Button
-              className="hidden md:flex px-5 rounded-xl py-5 cursor-pointer"
+              className="hidden md:flex px-5 rounded-full py-5 cursor-pointer"
               size="lg"
               onClick={() => useUploadStore.getState().openDialog()}
             >
-              <Upload aria-hidden data-icon="inline-start" />
+              <UploadFileIcon className="size-4.5" />
               Upload Files
             </Button>
             <DashboardNavbarActions />

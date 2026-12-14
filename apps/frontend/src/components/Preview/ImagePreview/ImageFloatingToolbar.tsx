@@ -3,7 +3,6 @@ import {
   ZoomOut,
   RotateCw,
   RefreshCw,
-  Sparkles,
   Loader2,
   CheckCheck,
   Info,
@@ -117,9 +116,7 @@ export function ImageFloatingToolbar({
           <Loader2 className="size-4 animate-spin" />
         ) : optimizeState === 'done' ? (
           <CheckCheck className="size-4 text-emerald-400" />
-        ) : (
-          <Sparkles className="size-4" />
-        )}
+        ) : null}
         <span>
           {optimizeState === 'uploading'
             ? 'Uploading…'

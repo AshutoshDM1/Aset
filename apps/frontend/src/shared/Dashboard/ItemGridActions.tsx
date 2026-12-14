@@ -39,6 +39,8 @@ interface ItemGridActionsProps {
   trashed?: boolean;
   url?: string;
   thumbnailUrl?: string | null;
+  hasThumbnail?: boolean;
+  thumbnailStatus?: string | null;
   onRefetch?: () => void;
   isOwner?: boolean;
   sizeMb?: number;
@@ -54,6 +56,8 @@ export function ItemGridActions({
   trashed,
   url,
   thumbnailUrl,
+  hasThumbnail,
+  thumbnailStatus,
   onRefetch,
   isOwner = true,
   sizeMb,
@@ -410,6 +414,8 @@ export function ItemGridActions({
         trashed={trashed}
         url={url}
         thumbnailUrl={thumbnailUrl}
+        hasThumbnail={hasThumbnail}
+        thumbnailStatus={thumbnailStatus}
         onRefetch={onRefetch}
         processingStatus={processingStatus}
       />

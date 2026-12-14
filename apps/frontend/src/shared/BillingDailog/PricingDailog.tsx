@@ -35,7 +35,7 @@ export const PricingDailog: React.FC = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries(trpc.user.me.queryFilter());
       toast.success(
-        'Plan cancelled successfully. You are now on the Starter (Free) plan.',
+        'Plan cancelled successfully. You are now on the Self-Hosted (Free) plan.',
       );
       closePricing();
     },
@@ -44,15 +44,13 @@ export const PricingDailog: React.FC = () => {
     },
   });
 
-  const currentMb = userData?.storage?.totalStorage ?? 5120;
-  const hasUsedTrial = userData?.storage?.hasUsedTrial ?? false;
+  const openByokDialog = useSettingStore((state) => state.openByokDialog);
+  const currentPlan = userData?.storage?.plan?.toLowerCase() ?? 'free';
+  const isCustomR2 = Boolean(userData?.storage?.isCustomR2);
 
   if (!isPricingOpen) return null;
 
   const getDisplayPrice = (plan: any, cycle: 'monthly' | 'yearly') => {
-    if (plan.storageMb === 20 * 1024) {
-      return { price: 0, original: null, unit: '15 days' };
-    }
     if (cycle === 'monthly') {
       return {
         price: plan.monthlyPrice,
@@ -72,13 +70,7 @@ export const PricingDailog: React.FC = () => {
     }
   };
 
-  const plansDataList = plansData || [];
-  const plansToShow = plansDataList.filter((plan) => {
-    const isTrial = plan.storageMb === 20 * 1024;
-    const isActive = currentMb === plan.storageMb;
-    if (isTrial && hasUsedTrial && !isActive) return false;
-    return true;
-  });
+  const plansToShow = plansData || [];
 
   return (
     <Dialog
@@ -199,9 +191,15 @@ export const PricingDailog: React.FC = () => {
                     plan,
                     billingCycle,
                   );
-                  const isTrial = plan.storageMb === 20 * 1024;
-                  const isActive = currentMb === plan.storageMb;
-                  const isDisabled = isTrial && hasUsedTrial && !isActive;
+                  const isSelfHostedPlan = plan.monthlyPrice === 0;
+                  const isActive = isSelfHostedPlan
+                    ? currentPlan === 'self-hosted' ||
+                      (currentPlan === 'free' && isCustomR2)
+                    : (plan.storageMb === 500 * 1024 &&
+                        currentPlan === 'pro') ||
+                      (plan.storageMb === 1024 * 1024 &&
+                        currentPlan === 'business');
+                  const isDisabled = false;
 
                   return (
                     <div
@@ -279,19 +277,24 @@ export const PricingDailog: React.FC = () => {
                       <button
                         onClick={() => {
                           if (!isActive && !isDisabled) {
-                            if (plan.storageMb === 5 * 1024) {
+                            if (isSelfHostedPlan) {
                               if (
-                                window.confirm(
-                                  'Are you sure you want to cancel your current subscription and downgrade to the Free plan?',
-                                )
+                                currentPlan === 'pro' ||
+                                currentPlan === 'business'
                               ) {
-                                updateStorage.mutate({ planId: 'free' });
+                                if (
+                                  window.confirm(
+                                    'Are you sure you want to cancel your current subscription and downgrade to the Free plan?',
+                                  )
+                                ) {
+                                  updateStorage.mutate({ planId: 'free' });
+                                }
+                              } else {
+                                closePricing();
+                                openByokDialog();
                               }
                             } else {
-                              openBilling(
-                                isTrial ? 'trial' : plan.name,
-                                billingCycle,
-                              );
+                              openBilling(plan.name, billingCycle);
                             }
                           }
                         }}

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { queryClient, trpc } from '@/utils/trpc';
 import { cn } from '@/lib/utils';
 import {
@@ -17,7 +17,13 @@ import FileSelectionStage from './FileSelectionStage';
 import FileListPanel from './FileListPanel';
 import UploadProgressStage from './UploadProgressStage';
 import MinimizedPill from './MinimizedPill';
-import { Upload, X, Minus, Info } from 'lucide-react';
+import {
+  getDisclosureMotionProps,
+  getRelativeFilepath,
+  getStageSwapProps,
+  getUploadPressProps,
+} from './uploadMotion';
+import { AlertTriangle, Upload, X, Minus, Info } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import {
   Tooltip,
@@ -25,6 +31,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from 'motion/react';
 
 export default function UploadDailog() {
   const {
@@ -45,6 +57,7 @@ export default function UploadDailog() {
     reset,
   } = useUploadStore();
 
+  const shouldReduceMotion = useReducedMotion() ?? false;
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [decodeVideos, setDecodeVideos] = useState(true);
 
@@ -243,6 +256,15 @@ export default function UploadDailog() {
     void queryClient.invalidateQueries(
       trpc.file.listByFolder.queryFilter({ folderId }),
     );
+    void queryClient.invalidateQueries(
+      trpc.file.getThumbnailStats.queryFilter(),
+    );
+    void queryClient.invalidateQueries(
+      trpc.file.getMissingThumbnails.queryFilter(),
+    );
+    void queryClient.invalidateQueries(
+      trpc.file.getThumbnailQueue.queryFilter(),
+    );
     void queryClient.invalidateQueries(trpc.user.me.queryFilter());
     toast.success('Finished processing upload queue!');
   };
@@ -294,197 +316,228 @@ export default function UploadDailog() {
     return <MinimizedPill />;
   }
 
+  const hasNestedPaths = localFiles.some((f) => {
+    const path = getRelativeFilepath(f);
+    return path.includes('/') && path.split('/').length > 1;
+  });
+  const canStartUpload = Boolean(folderId && localFiles.length > 0);
+
   return (
-    <TooltipProvider delayDuration={400}>
-      <Dialog
-        open={isOpen && !isMinimized}
-        onOpenChange={(open) => {
-          if (!open) {
-            if (isUploading && !isAllDone) {
-              minimizeDialog();
-            } else {
-              reset();
+    <MotionConfig reducedMotion="user">
+      <TooltipProvider delayDuration={400}>
+        <Dialog
+          open={isOpen && !isMinimized}
+          onOpenChange={(open) => {
+            if (!open) {
+              if (isUploading && !isAllDone) {
+                minimizeDialog();
+              } else {
+                reset();
+              }
             }
-          }
-        }}
-      >
-        <DialogContent
-          className={cn(
-            'p-0 overflow-hidden flex flex-col max-h-[52vh] gap-0',
-            localFiles.length ? 'sm:max-w-3xl' : 'sm:max-w-lg',
-          )}
-          showCloseButton={false}
+          }}
         >
-          {/* Compact header */}
-          <header className="flex items-center justify-between px-4 py-3 border-b border-border/60">
-            <div className="flex items-center gap-2">
-              <div className="size-7 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Upload className="size-3.5 text-primary" strokeWidth={2} />
-              </div>
-              <DialogTitle className="text-sm font-semibold leading-none">
+          <DialogContent
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement).focus();
+            }}
+            className="p-0 overflow-hidden flex flex-col gap-0 rounded-2xl border border-border/60 bg-background shadow-2xl w-[calc(100vw-2rem)] sm:max-w-[540px] max-h-[min(86dvh,640px)]"
+            showCloseButton={false}
+          >
+            {/* Header */}
+            <header className="flex items-center justify-between px-5 py-3.5 border-b border-border/50 shrink-0">
+              <DialogTitle className="text-sm font-semibold tracking-tight text-foreground leading-none">
                 Upload
               </DialogTitle>
-            </div>
-            <div className="flex items-center gap-0.5">
-              {isUploading && !isAllDone && (
+              <div className="flex items-center gap-0.5">
+                {isUploading && !isAllDone && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Run in background"
+                        className="size-7 rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                        onClick={minimizeDialog}
+                      >
+                        <Minus className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Run in background</TooltipContent>
+                  </Tooltip>
+                )}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
+                      type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-7 text-muted-foreground hover:text-foreground"
-                      onClick={minimizeDialog}
+                      aria-label={
+                        isUploading && !isAllDone ? 'Minimize' : 'Close'
+                      }
+                      className="size-7 rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                      onClick={
+                        isUploading && !isAllDone ? minimizeDialog : reset
+                      }
                     >
-                      <Minus className="size-3.5" />
+                      <X className="size-3.5" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Run in background</TooltipContent>
+                  <TooltipContent>
+                    {isUploading && !isAllDone ? 'Minimize' : 'Close'}
+                  </TooltipContent>
                 </Tooltip>
-              )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 text-muted-foreground hover:text-foreground"
-                    onClick={isUploading && !isAllDone ? minimizeDialog : reset}
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {isUploading && !isAllDone ? 'Minimize' : 'Close'}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          </header>
-
-          {/* Two-panel content area */}
-          <div className="flex-1 flex min-h-0 overflow-hidden">
-            {!isUploading ? (
-              <>
-                {/* Left panel — folder picker + drop zone */}
-                <div
-                  className={cn(
-                    'flex flex-col gap-4 overflow-y-auto custom-scrollbar px-4 py-4 transition-all duration-300',
-                    localFiles.length > 0
-                      ? 'w-[50%] border-r border-border/60'
-                      : 'w-full',
-                  )}
-                >
-                  <FolderSelectionStage />
-                  {localFiles.some((f) => {
-                    const path = (f as any).filepath || '';
-                    return path.includes('/') && path.split('/').length > 1;
-                  }) && (
-                    <div className="flex items-center justify-between shrink-0 border border-border/60 rounded-xl px-3 py-2 bg-muted/5 animate-in slide-in-from-top-1 duration-200">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <label
-                            htmlFor="folder-structure-switch"
-                            className="flex items-center gap-1.5 text-xs font-medium text-foreground cursor-pointer select-none"
-                          >
-                            <Info className="size-3 text-muted-foreground" />
-                            Preserve subfolders
-                          </label>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-60 text-xs">
-                          Recreate folder and directory structures in
-                          destination. If disabled, all selected files will be
-                          uploaded directly into the folder.
-                        </TooltipContent>
-                      </Tooltip>
-                      <Switch
-                        id="folder-structure-switch"
-                        checked={persistStructure}
-                        onCheckedChange={setPersistStructure}
-                        className="scale-90"
-                      />
-                    </div>
-                  )}
-                  {folderId !== null && folderId !== undefined && (
-                    <FileSelectionStage setLocalFiles={setLocalFiles} />
-                  )}
-                </div>
-
-                {/* Right panel — file list (slides in when files are selected) */}
-                {localFiles.length > 0 && (
-                  <div className="w-[50%] flex flex-col px-4 py-4 overflow-hidden animate-in slide-in-from-right-4 duration-300">
-                    <FileListPanel
-                      localFiles={localFiles}
-                      setLocalFiles={setLocalFiles}
-                      decodeVideos={decodeVideos}
-                      setDecodeVideos={setDecodeVideos}
-                    />
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="flex-1 overflow-y-auto custom-scrollbar px-4 py-4">
-                <UploadProgressStage />
               </div>
-            )}
-          </div>
+            </header>
 
-          {/* Footer */}
-          <footer className="border-t border-border/60 px-4 py-3 flex items-center justify-end gap-2 shrink-0">
-            {!isUploading ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs h-8"
-                  onClick={reset}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  className="text-xs h-8 gap-1.5"
-                  disabled={!folderId || localFiles.length === 0}
-                  onClick={startUploads}
-                >
-                  <Upload className="size-3.5" />
-                  {localFiles.length > 0
-                    ? `Upload ${localFiles.length}`
-                    : 'Upload'}
-                </Button>
-              </>
-            ) : (
-              <>
-                {!isAllDone && (
-                  <>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      className="text-xs h-8"
-                      onClick={cancelUploads}
-                    >
-                      Cancel Upload
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs h-8"
-                      onClick={minimizeDialog}
-                    >
-                      Background
-                    </Button>
-                  </>
+            {/* Unified Single-Column Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar [scrollbar-gutter:stable] px-5 py-4 overflow-x-clip">
+              <AnimatePresence mode="wait" initial={false}>
+                {!isUploading ? (
+                  <motion.div
+                    key="selection"
+                    {...getStageSwapProps(shouldReduceMotion)}
+                    className="flex flex-col gap-4"
+                  >
+                    <FolderSelectionStage />
+
+                    <FileSelectionStage
+                      setLocalFiles={setLocalFiles}
+                      compact={localFiles.length > 0}
+                    />
+
+                    <AnimatePresence initial={false}>
+                      {hasNestedPaths && (
+                        <motion.div
+                          {...getDisclosureMotionProps(shouldReduceMotion)}
+                          className="overflow-hidden"
+                        >
+                          <div className="flex items-center justify-between border border-border/60 rounded-xl px-3.5 py-2.5 bg-muted/20">
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <label
+                                  htmlFor="folder-structure-switch"
+                                  className="flex items-center gap-1.5 text-xs font-medium text-foreground cursor-pointer select-none"
+                                >
+                                  <Info className="size-3.5 text-muted-foreground" />
+                                  <span>Preserve subfolders</span>
+                                </label>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side="top"
+                                className="max-w-60 text-xs"
+                              >
+                                Recreate folder and directory structures in
+                                destination. If disabled, all selected files
+                                will be uploaded directly into the folder.
+                              </TooltipContent>
+                            </Tooltip>
+                            <Switch
+                              id="folder-structure-switch"
+                              checked={persistStructure}
+                              onCheckedChange={setPersistStructure}
+                              className="scale-90"
+                            />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {localFiles.length > 0 && (
+                      <FileListPanel
+                        localFiles={localFiles}
+                        setLocalFiles={setLocalFiles}
+                        decodeVideos={decodeVideos}
+                        setDecodeVideos={setDecodeVideos}
+                      />
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="progress"
+                    {...getStageSwapProps(shouldReduceMotion)}
+                  >
+                    <UploadProgressStage />
+                  </motion.div>
                 )}
-                <Button
-                  size="sm"
-                  className="text-xs h-8"
-                  disabled={!isAllDone}
-                  onClick={reset}
-                >
-                  {isAllDone && errorCount > 0 ? '⚠ Done' : 'Done'}
-                </Button>
-              </>
-            )}
-          </footer>
-        </DialogContent>
-      </Dialog>
-    </TooltipProvider>
+              </AnimatePresence>
+            </div>
+
+            {/* Footer */}
+            <footer className="border-t border-border/50 px-5 py-3 flex items-center justify-end gap-2 shrink-0 bg-background">
+              {!isUploading ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs h-8 rounded-lg cursor-pointer"
+                    onClick={reset}
+                  >
+                    Cancel
+                  </Button>
+                  <motion.button
+                    type="button"
+                    disabled={!canStartUpload}
+                    onClick={startUploads}
+                    {...getUploadPressProps(canStartUpload, shouldReduceMotion)}
+                    className={cn(
+                      buttonVariants({ size: 'sm' }),
+                      'text-xs h-8 px-3.5 rounded-lg font-medium gap-1.5 cursor-pointer transition-colors active:translate-y-0',
+                    )}
+                  >
+                    <Upload className="size-3.5" />
+                    <span>
+                      {localFiles.length > 0
+                        ? `Upload ${localFiles.length}`
+                        : 'Upload'}
+                    </span>
+                  </motion.button>
+                </>
+              ) : (
+                <>
+                  {!isAllDone && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="text-xs h-8 rounded-lg cursor-pointer"
+                        onClick={cancelUploads}
+                      >
+                        Cancel Upload
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs h-8 rounded-lg cursor-pointer"
+                        onClick={minimizeDialog}
+                      >
+                        Background
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="text-xs h-8 px-3.5 rounded-lg gap-1.5 cursor-pointer"
+                    disabled={!isAllDone}
+                    onClick={reset}
+                  >
+                    {isAllDone && errorCount > 0 && (
+                      <AlertTriangle className="size-3.5 text-amber-400" />
+                    )}
+                    <span>Done</span>
+                  </Button>
+                </>
+              )}
+            </footer>
+          </DialogContent>
+        </Dialog>
+      </TooltipProvider>
+    </MotionConfig>
   );
 }
